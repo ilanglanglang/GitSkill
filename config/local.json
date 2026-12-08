@@ -1,0 +1,9 @@
+{
+  "video_privacy": {
+    "mode": "normal",
+    "block": 24
+  },
+  "ui_theme": "dark",
+  "ui_scale": 100,
+  "motion_model": "flowhmr"
+}

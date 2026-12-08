@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Twins" viewBox="0 0 1000 1000" width="1000" height="1000">
+<title>Twins</title>
+<defs>
+  <linearGradient id="tile" x1="0.15" y1="0" x2="0.6" y2="1">
+    <stop offset="0" stop-color="#20242A"/>
+    <stop offset="0.45" stop-color="#14171C"/>
+    <stop offset="1" stop-color="#0B0D10"/>
+  </linearGradient>
+  <linearGradient id="plat" x1="0" y1="0" x2="0.18" y2="1">
+    <stop offset="0" stop-color="#F8FAFD"/>
+    <stop offset="1" stop-color="#BCC6D3"/>
+  </linearGradient>
+  <linearGradient id="graph" x1="0" y1="0" x2="0.18" y2="1">
+    <stop offset="0" stop-color="#7E8997"/>
+    <stop offset="1" stop-color="#3F4750"/>
+  </linearGradient>
+  <linearGradient id="node" x1="0" y1="0" x2="0.4" y2="1">
+    <stop offset="0" stop-color="#74BAFF"/>
+    <stop offset="0.45" stop-color="#0A84FF"/>
+    <stop offset="1" stop-color="#0060D0"/>
+  </linearGradient>
+  <linearGradient id="seam" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#0A84FF" stop-opacity="0.55"/>
+    <stop offset="0.55" stop-color="#0A84FF" stop-opacity="1"/>
+    <stop offset="1" stop-color="#74BAFF"/>
+  </linearGradient>
+  <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.07"/>
+    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="topline" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.24"/>
+    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.02"/>
+  </linearGradient>
+  <radialGradient id="vign" cx="0.5" cy="0.95" r="0.8">
+    <stop offset="0" stop-color="#000000" stop-opacity="0.38"/>
+    <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="tileClip"><rect width="1000" height="1000" rx="226"/></clipPath>
+  <filter id="markShadow" x="-30%" y="-30%" width="170%" height="170%">
+    <feGaussianBlur stdDeviation="12"/>
+  </filter>
+</defs>
+<g clip-path="url(#tileClip)">
+  <rect width="1000" height="1000" rx="226" fill="url(#tile)"/>
+  <rect width="1000" height="460" fill="url(#sheen)"/>
+  <rect width="1000" height="1000" fill="url(#vign)"/>
+  <rect x="48" y="48" width="904" height="904" rx="178" fill="#FFFFFF" fill-opacity="0.022" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="2"/>
+  <g filter="url(#markShadow)" opacity="0.5" transform="translate(0 9)"><g transform="translate(500 500) scale(1) translate(-500 -500)"><path d="M 254,264 H 496 V 736 H 457 Q 433,736 433,712 V 394 H 254 Q 222,394 222,362 V 296 Q 222,264 254,264 Z" fill="#000000"/><path d="M 504,264 H 746 Q 778,264 778,296 V 362 Q 778,394 746,394 H 567 V 712 Q 567,736 543,736 H 504 Z" fill="#000000"/><circle cx="500" cy="394" r="50" fill="#000000"/></g></g>
+  <g transform="translate(500 500) scale(1) translate(-500 -500)"><path d="M 254,264 H 496 V 736 H 457 Q 433,736 433,712 V 394 H 254 Q 222,394 222,362 V 296 Q 222,264 254,264 Z" fill="url(#plat)"/><path d="M 504,264 H 746 Q 778,264 778,296 V 362 Q 778,394 746,394 H 567 V 712 Q 567,736 543,736 H 504 Z" fill="url(#plat)"/><circle cx="500" cy="394" r="50" fill="url(#node)"/></g>
+  <rect x="1.5" y="1.5" width="997" height="997" rx="225" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="3"/>
+  <path d="M 272,6 H 728" fill="none" stroke="url(#topline)" stroke-width="3"/>
+</g>
+</svg>

@@ -1,0 +1,366 @@
+"""Application appearance and installation-local preferences."""
+import re
+
+from PySide6.QtCore import QLocale
+from PySide6.QtGui import QColor, QFont, QPalette, QFontDatabase
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
+    QFormLayout, QMessageBox, QVBoxLayout, QWidget)
+from .paths import ROOT
+
+STYLE_TEMPLATE = """
+/* Twins theme sheet — @token@ replaced per palette */
+QWidget { color:@text@; font-size:12px; }
+QMainWindow,QDialog { background:@window@; }
+QLabel#brand { font-size:14px; font-weight:700; color:@strong@; padding:0 8px; letter-spacing:0.4px; }
+QLabel#muted { color:@muted@; }
+QLabel#status { color:@status@; padding:3px 6px; }
+QLabel#taskInfo { color:@info@; padding:3px 6px; }
+QFrame#editor { background:@panel@; border:1px solid @line@; }
+QWidget#editorHeader { background:@header@; border-bottom:1px solid @line@; }
+QWidget#transportBar { background:@header@; border-top:1px solid @line@; }
+QWidget#appHeader { background:@header@; border-bottom:1px solid @line@; }
+QLabel#projectName { color:@status@; font-size:12px; font-family:"Microsoft YaHei","Segoe UI"; }
+QPushButton#headerButton { background:transparent; border:0; padding:0; }
+QPushButton#headerButton:hover { background:@control_hover@; }
+QPushButton#headerButton:checked { background:@control@; }
+QPushButton#headerButton:disabled { background:transparent; }
+QDialog#commandPalette { background:@panel@; border:1px solid @border@; }
+QLineEdit#paletteInput { background:@input@; border:0; border-bottom:1px solid @line@; padding:9px 12px; font-size:13px; }
+QListWidget#paletteList { background:@panel@; border:0; padding:4px; outline:0; }
+QListWidget#paletteList::item { padding:6px 10px; border-radius:@radius@px; }
+QListWidget#paletteList::item:selected { background:@accent@; color:@accent_text@; }
+QFrame#hairline { background:@line@; border:0; }
+QLabel#timecode { color:@strong@; font-family:Consolas,"Cascadia Mono",monospace; font-size:12px; padding:0 4px; }
+QTabWidget#peopleTabs::pane { background:@panel@; border:0; }
+QTabWidget#peopleTabs QTabBar::tab, QTabBar#modelManagerTabs::tab { background:@header@; border:1px solid @line@; padding:5px 12px; color:@status@; }
+QTabWidget#peopleTabs QTabBar::tab:!selected:hover, QTabBar#modelManagerTabs::tab:!selected:hover { background:@control@; color:@text@; }
+QTabWidget#peopleTabs QTabBar::tab:selected, QTabBar#modelManagerTabs::tab:selected { background:@accent@; border-color:@accent_border@; color:@accent_text@; }
+QGroupBox { border:1px solid @group_border@; border-radius:@radius@px; margin-top:16px; padding:9px 8px 7px; font-weight:600; }
+QGroupBox::title { subcontrol-origin:margin; left:8px; padding:0 3px; color:@group_title@; }
+QPushButton { background:@control@; border:1px solid @border@; border-radius:@radius@px; padding:5px 10px; color:@text@; }
+QPushButton:hover { background:@control_hover@; }
+QPushButton:pressed { background:@control_pressed@; }
+QPushButton:disabled { color:@disabled_text@; background:@disabled_bg@; border-color:@window@; }
+QPushButton#primary { background:@accent@; border-color:@accent_border@; color:@accent_text@; font-weight:600; }
+QPushButton#primary:hover { background:@accent_hover@; }
+QPushButton#primary:pressed { background:@accent_border@; }
+QPushButton#transport { padding:3px; min-width:25px; }
+QPushButton#transport:checked { background:@accent@; border-color:@accent_border@; color:@accent_text@; }
+QPushButton#transport:checked:hover { background:@accent_hover@; }
+QComboBox,QAbstractSpinBox { background:@input@; border:1px solid @border@; border-radius:@radius@px; padding:3px 6px; min-height:20px; }
+QComboBox:hover,QAbstractSpinBox:hover { border-color:@hover_border@; }
+QComboBox::drop-down { border:0; width:18px; }
+QComboBox QAbstractItemView { background:@panel@; border:1px solid @line@; selection-background-color:@accent@; selection-color:@accent_text@; }
+QCheckBox { spacing:6px; }
+QCheckBox::indicator { width:14px; height:14px; border:1px solid @indicator_border@; border-radius:@check_radius@px; background:@input@; }
+QCheckBox::indicator:hover { border-color:@accent_hover@; background:@control@; }
+QCheckBox::indicator:checked { border-color:@accent_border@; background:@accent@; image:url("CHECK_ICON"); }
+QCheckBox::indicator:disabled { border-color:@hover_border@; background:@disabled_bg@; }
+QListWidget#peopleList::item,QListWidget#streamPeopleList::item { min-height:24px; }
+QListWidget#peopleList::indicator,QListWidget#streamPeopleList::indicator { width:16px; height:16px; border:1px solid @indicator_border@; border-radius:@check_radius@px; background:@input@; }
+QListWidget#peopleList::indicator:hover,QListWidget#streamPeopleList::indicator:hover { border-color:@accent_hover@; background:@control@; }
+QListWidget#peopleList::indicator:checked,QListWidget#streamPeopleList::indicator:checked { border-color:@accent_border@; background:@accent@; image:url("CHECK_ICON"); }
+QListWidget#peopleList::indicator:disabled,QListWidget#streamPeopleList::indicator:disabled { border-color:@hover_border@; background:@disabled_bg@; }
+QProgressBar { background:@progress_bg@; border:0; height:3px; border-radius:1px; }
+QProgressBar::chunk { background:@accent@; border-radius:1px; }
+QTextEdit,QTableWidget { background:@input@; border:1px solid @line@; selection-background-color:@accent@; selection-color:@accent_text@; }
+QTextEdit { font-family:Consolas; font-size:11px; }
+QHeaderView::section { background:@header@; border:0; padding:6px; color:@group_title@; }
+QMenuBar { background:@window@; border-bottom:1px solid @line@; }
+QMenuBar::item { padding:4px 10px; }
+QMenuBar::item:selected,QMenu::item:selected { background:@accent@; color:@accent_text@; }
+QMenu { background:@panel@; border:1px solid @line@; padding:4px; }
+QMenu::item { padding:5px 22px; }
+QSplitter::handle { background:@line@; }
+QScrollArea { background:@panel@; border:0; }
+QWidget#modelSidebar,QStackedWidget#modelPages,QWidget[motion_tool],
+QWidget#modelSettingsViewport,QFrame#modelActions { background:@panel@; }
+QFrame#modelActions { border-top:1px solid @line@; }
+QWidget#modelSidebar QGroupBox { background:@panel@; }
+QScrollBar:vertical { width:9px; background:@window@; }
+QScrollBar::handle:vertical { background:@scroll@; border-radius:3px; min-height:25px; }
+QScrollBar::handle:vertical:hover { background:@scroll_hover@; }
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical { height:0; }
+QScrollBar:horizontal { height:9px; background:@window@; }
+QScrollBar::handle:horizontal { background:@scroll@; border-radius:3px; min-width:25px; }
+QScrollBar::handle:horizontal:hover { background:@scroll_hover@; }
+QScrollBar::add-line:horizontal,QScrollBar::sub-line:horizontal { width:0; }
+QToolTip { background:@tooltip_bg@; color:@tooltip_text@; border:1px solid @tooltip_border@; padding:5px; }
+"""
+
+# Accent literals used by custom-painted widgets follow the active palette.
+ACCENT_ALIASES = {'#ff8a3d': 'accent', '#ffa263': 'accent_hover', '#e6742a': 'accent_border',
+                  '#0a84ff': 'accent', '#3d9bff': 'accent_hover', '#0a6fd6': 'accent_border'}
+
+PALETTES = {
+    # Final Cut Pro / Houdini style dark workstation.
+    'dark': {
+        'is_light': False, 'radius': 3, 'check_radius': 2,
+        'window': '#17171a', 'panel': '#202022', 'header': '#1a1a1c',
+        'control': '#2c2c30', 'control_hover': '#35353a', 'control_pressed': '#232326',
+        'disabled_bg': '#1c1c1e', 'border': '#2b2b2e', 'line': '#2b2b2e',
+        'input': '#18181a', 'hover_border': '#3d3d43',
+        'accent': '#0a84ff', 'accent_hover': '#3d9bff', 'accent_border': '#0a6fd6',
+        'accent_text': '#ffffff', 'text': '#eaeaea', 'strong': '#f5f5f7',
+        'muted': '#8e8e94', 'status': '#9a9aa0', 'info': '#0a84ff',
+        'group_border': '#2b2b2e', 'group_title': '#c7c7cc',
+        'disabled_text': '#5f5f66', 'indicator_border': '#54545a',
+        'progress_bg': '#141416', 'scroll': '#3a3a3f', 'scroll_hover': '#4c4c52',
+        'tooltip_bg': '#0f0f11', 'tooltip_text': '#eaeaea', 'tooltip_border': '#333338',
+    },
+    # DeepSeek style: airy light surfaces, blue accent, softer corners.
+    'deepseek': {
+        'is_light': True, 'radius': 6, 'check_radius': 3,
+        'window': '#f4f5f7', 'panel': '#ffffff', 'header': '#fafbfc',
+        'control': '#ffffff', 'control_hover': '#eef1f6', 'control_pressed': '#e3e8f0',
+        'disabled_bg': '#f0f1f3', 'border': '#dfe3e8', 'line': '#e6e9ee',
+        'input': '#ffffff', 'hover_border': '#4d6bfe',
+        'accent': '#4d6bfe', 'accent_hover': '#6b85ff', 'accent_border': '#3f58d9',
+        'accent_text': '#ffffff', 'text': '#1f2329', 'strong': '#0b0d12',
+        'muted': '#8a9099', 'status': '#5b6470', 'info': '#4d6bfe',
+        'group_border': '#e6e9ee', 'group_title': '#3c444d',
+        'disabled_text': '#b0b6be', 'indicator_border': '#b0b6be',
+        'progress_bg': '#e8ebf0', 'scroll': '#c9cfd6', 'scroll_hover': '#aeb6c0',
+        'tooltip_bg': '#1f2329', 'tooltip_text': '#ffffff', 'tooltip_border': '#1f2329',
+    },
+    # MiniMax style: deep violet-black surfaces, violet accent, cyan info.
+    'minimax': {
+        'is_light': False, 'radius': 5, 'check_radius': 3,
+        'window': '#14151a', 'panel': '#1b1c23', 'header': '#181920',
+        'control': '#24262f', 'control_hover': '#2d303b', 'control_pressed': '#1f2129',
+        'disabled_bg': '#1d1e25', 'border': '#0e0f13', 'line': '#0e0f13',
+        'input': '#14151a', 'hover_border': '#4b4f5c',
+        'accent': '#8b5cf6', 'accent_hover': '#a78bfa', 'accent_border': '#7c3aed',
+        'accent_text': '#ffffff', 'text': '#e9e9f0', 'strong': '#ffffff',
+        'muted': '#8b8fa3', 'status': '#a5a9bb', 'info': '#22d3ee',
+        'group_border': '#2c2f3a', 'group_title': '#c9cce0',
+        'disabled_text': '#666a7d', 'indicator_border': '#666a7d',
+        'progress_bg': '#101116', 'scroll': '#3a3d4c', 'scroll_hover': '#4e5264',
+        'tooltip_bg': '#0b0c10', 'tooltip_text': '#e9e9f0', 'tooltip_border': '#2c2f3a',
+    },
+    # Legacy light theme.
+    'light': {
+        'is_light': True, 'radius': 3, 'check_radius': 2,
+        'window': '#f5f6f8', 'panel': '#f1f3f6', 'header': '#e9edf2',
+        'control': '#e3e8ee', 'control_hover': '#d5e2ef', 'control_pressed': '#c3d4e5',
+        'disabled_bg': '#edf0f3', 'border': '#c2cad3', 'line': '#bfc8d2',
+        'input': '#ffffff', 'hover_border': '#627789',
+        'accent': '#2866a3', 'accent_hover': '#3579b9', 'accent_border': '#205588',
+        'accent_text': '#ffffff', 'text': '#222b35', 'strong': '#17202a',
+        'muted': '#556271', 'status': '#43515e', 'info': '#245786',
+        'group_border': '#d1d8e0', 'group_title': '#364452',
+        'disabled_text': '#626e79', 'indicator_border': '#8595a5',
+        'progress_bg': '#ffffff', 'scroll': '#c4d2e1', 'scroll_hover': '#afbcca',
+        'tooltip_bg': '#24313d', 'tooltip_text': '#ffffff', 'tooltip_border': '#24313d',
+    },
+}
+
+
+def palette_for(theme):
+    return PALETTES.get(theme, PALETTES[DEFAULT_THEME])
+
+
+def style_for(theme):
+    sheet = STYLE_TEMPLATE
+    for key, value in palette_for(theme).items():
+        sheet = sheet.replace(f'@{key}@', str(value))
+    return sheet
+
+
+
+# Keep the workspace geometry shared across themes.
+LIGHT_COLORS = {
+    '#1c1d1f': '#f5f6f8', '#212326': '#eceff2', '#26282b': '#f1f3f6',
+    '#2e3033': '#e3e8ee', '#383b3f': '#d5e2ef', '#222325': '#c3d4e5',
+    '#242527': '#edf0f3', '#17181a': '#c2cad3', '#141516': '#bfc8d2',
+    '#1e1f21': '#ffffff', '#4a4d52': '#627789', '#ff8a3d': '#d96a1f',
+    '#ffa263': '#e8854a', '#e6742a': '#b85417', '#eceef0': '#222b35',
+    '#f4f6f7': '#17202a', '#8b929a': '#556271', '#a8aeb5': '#43515e',
+    '#7fb8ff': '#245786', '#333539': '#d1d8e0', '#c8cdd3': '#364452',
+    '#6b7178': '#626e79', '#191a1c': '#ffffff', '#45484d': '#c4d2e1',
+    '#5a5e64': '#afbcca', '#101112': '#24313d',
+    '#d5d5d5': '#222b35', '#252525': '#f5f6f8', '#ededed': '#17202a',
+    '#a0a0a0': '#556271', '#b8b8b8': '#43515e', '#b9d9ff': '#245786',
+    '#303030': '#f1f3f6', '#191919': '#c2cad3', '#292929': '#e9edf2',
+    '#454545': '#e3e8ee', '#477bb7': '#2866a3', '#37689d': '#205588',
+    '#202020': '#d1d8e0', '#c5c5c5': '#364452', '#242424': '#ffffff',
+    '#555555': '#c4d2e1', '#333333': '#e5ebf2', '#747474': '#626e79',
+    '#353535': '#edf0f3', '#548dce': '#3579b9', '#737373': '#627789',
+    '#949494': '#8595a5', '#d8e9ff': '#47729b', '#404c59': '#e0ebf7',
+    '#c7ddf6': '#174674', '#666666': '#a9b2bc', '#658fbd': '#397eb9',
+    '#181818': '#c0c9d3', '#222222': '#ebeff3', '#171717': '#bfc8d2',
+    '#eeeeee': '#24313d', '#8ed2ff': '#125594', '#ffb45c': '#8a4809',
+    '#f2b899': '#8c351c', '#303f50': '#dce9f7',
+    '#999999': '#52616e', '#b3b3b3': '#42505c', '#aaaaaa': '#475663',
+    '#b1b9c1': '#314c64', '#aebeb4': '#345846', '#a6bed5': '#426e96',
+    '#74a6e0': '#2866a3', '#777777': '#5b6874', '#d9e8fa': '#284e74',
+    '#383838': '#e6eaf0', '#515151': '#afbcca', '#bebebe': '#495768',
+    '#bcbcbc': '#465565', '#afbdd2': '#445b72', '#dddddd': '#354a5f',
+    '#dedede': '#24384c', '#a8a8a8': '#4c5b6a', '#e0b06c': '#824508',
+    '#ffcc82': '#864404', '#e8c38d': '#895018',
+}
+DEFAULT_THEME = 'dark'
+DEFAULT_SCALE = 100
+UI_SCALES = (75, 90, 100, 110, 125, 150, 175, 200)
+THEMES = (('Final Cut Dark', 'dark'), ('DeepSeek', 'deepseek'),
+          ('MiniMax', 'minimax'), ('Light', 'light'))
+
+
+def load_appearance():
+    from .resource_safety import path, read_settings
+
+    try:
+        settings = read_settings(path())
+    except (OSError, ValueError):
+        return DEFAULT_THEME, DEFAULT_SCALE
+    theme = settings.get('ui_theme')
+    scale = settings.get('ui_scale')
+    return (
+        theme if theme in PALETTES else DEFAULT_THEME,
+        scale if type(scale) is int and scale in UI_SCALES else DEFAULT_SCALE,
+    )
+
+
+def current_appearance():
+    app = QApplication.instance()
+    if app is None:
+        return DEFAULT_THEME, DEFAULT_SCALE
+    return app.property('uiTheme') or DEFAULT_THEME, app.property('uiScale') or DEFAULT_SCALE
+
+
+def ui_px(pixels):
+    return round(pixels * current_appearance()[1] / 100)
+
+
+def is_light_theme():
+    return bool(palette_for(current_appearance()[0])['is_light'])
+
+
+def theme_color(color, light=None):
+    theme = current_appearance()[0]
+    alias = ACCENT_ALIASES.get(color.lower())
+    if alias:
+        return palette_for(theme)[alias]
+    if palette_for(theme)['is_light']:
+        return light or LIGHT_COLORS.get(color.lower(), color)
+    return color
+
+
+def themed_colors(text):
+    if not is_light_theme():
+        return text
+    return re.sub(r'#[0-9a-fA-F]{6}\b', lambda match: LIGHT_COLORS.get(match[0].lower(), match[0]), text)
+
+
+def scaled_style(style):
+    scale = current_appearance()[1]
+    if scale == DEFAULT_SCALE:
+        return style
+    return re.sub(r'([1-9]\d*)px\b', lambda match: f'{max(1, round(int(match[1]) * scale / 100))}px', style)
+
+
+def appearance_style(style):
+    return scaled_style(themed_colors(style))
+
+
+def set_appearance_style(widget, style):
+    widget.setProperty('baseAppearanceStyle', style)
+    widget.setStyleSheet(appearance_style(style))
+
+
+class AppearanceDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle('Settings')
+        self.theme = QComboBox()
+        for label, value in THEMES:
+            self.theme.addItem(label, value)
+        self.scale = QComboBox()
+        for value in UI_SCALES:
+            self.scale.addItem(f'{value}%', value)
+        self.scale.setToolTip('Scales text, buttons and panels relative to the display scale.')
+
+        form = QFormLayout()
+        form.addRow('Theme', self.theme)
+        form.addRow('UI Scale', self.scale)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.default_button = buttons.addButton('Default', QDialogButtonBox.ButtonRole.ResetRole)
+        self.default_button.clicked.connect(lambda: self.set_choices(DEFAULT_THEME, DEFAULT_SCALE))
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+        self.set_choices(*load_appearance())
+
+    def set_choices(self, theme, scale):
+        self.theme.setCurrentIndex(self.theme.findData(theme))
+        self.scale.setCurrentIndex(self.scale.findData(scale))
+
+    def accept(self):
+        from .resource_safety import update
+
+        values = (self.theme.currentData(), self.scale.currentData())
+        if values != load_appearance():
+            try:
+                update({'ui_theme': values[0], 'ui_scale': values[1]})
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, 'Settings', f'Could not save settings.\n{error}')
+                return
+        super().accept()
+
+
+def configure_application(app, theme=DEFAULT_THEME, scale=DEFAULT_SCALE):
+    QLocale.setDefault(QLocale(QLocale.English, QLocale.UnitedStates))
+    app.setStyle("Fusion")
+    # Bundled OFL font also works in the offscreen renderer without system fonts.
+    font_id = QFontDatabase.addApplicationFont(str(ROOT / "assets/fonts/NotoSansKR.ttf"))
+    bundled = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
+    # 简体中文字形必须自带：系统雅黑在部分渲染环境下对简化字覆盖不全，
+    # 会把 选/开/择 之类常用字退化成方块。
+    cjk_families = []
+    for name in ("YaHei.ttc", "NotoSansSC-Regular.otf"):
+        path = ROOT / "assets/fonts" / name
+        if path.exists():
+            cjk_id = QFontDatabase.addApplicationFont(str(path))
+            if cjk_id >= 0:
+                cjk_families.extend(QFontDatabase.applicationFontFamilies(cjk_id))
+    # FCP-style modern humanist sans: Segoe UI on Windows, bundled CJK next,
+    # NotoSansKR last as the fallback for machines without any CJK font.
+    families = ["Segoe UI"] + list(dict.fromkeys(cjk_families))
+    families += ["Microsoft YaHei UI", "Microsoft YaHei", "微软雅黑"]
+    if bundled:
+        families.append(bundled[0])
+    if bundled:
+        families.append(bundled[0])
+    font = QFont("Segoe UI", 9)
+    font.setFamilies(families)
+    app.setFont(font)
+    apply_appearance(app, theme, scale)
+
+
+def apply_appearance(app, theme, scale):
+    app.setProperty('uiTheme', theme)
+    app.setProperty('uiScale', scale)
+    font = app.font()
+    font.setPointSizeF(9 * scale / 100)
+    app.setFont(font)
+    colors = palette_for(theme)
+    palette = app.style().standardPalette()
+    for role, color in ((QPalette.Window, colors['window']), (QPalette.WindowText, colors['text']),
+                        (QPalette.Base, colors['input']), (QPalette.AlternateBase, colors['header']),
+                        (QPalette.Text, colors['text']), (QPalette.Button, colors['control']),
+                        (QPalette.ButtonText, colors['text']), (QPalette.Highlight, colors['accent']),
+                        (QPalette.HighlightedText, colors['accent_text'])):
+        palette.setColor(role, QColor(color))
+    if colors['is_light']:
+        palette.setColor(QPalette.Link, QColor(colors['info']))
+    app.setPalette(palette)
+    style = scaled_style(style_for(theme))
+    app.setStyleSheet(style.replace('CHECK_ICON',(ROOT/'assets/icons/check.svg').as_posix()))
+    for widget in app.allWidgets():
+        style = widget.property('baseAppearanceStyle')
+        if style:
+            widget.setStyleSheet(appearance_style(style))
+        QWidget.update(widget)
