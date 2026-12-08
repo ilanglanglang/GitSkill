@@ -264,10 +264,10 @@ class VideoView(QWidget):
     def paintEvent(self, _):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor(theme_color("#202020", "#f1f3f6") if self.frame is None else "#202020"))
+        painter.fillRect(self.rect(), QColor(theme_color("#0b0b0d", "#f1f3f6") if self.frame is None else "#0b0b0d"))
         if self.frame is None:
             painter.setPen(QColor(theme_color("#afbdd2")))
-            painter.drawText(self.rect(), Qt.AlignCenter, "Open a video to begin\nMP4 · MOV · AVI")
+            painter.drawText(self.rect(), Qt.AlignCenter, "打开视频开始\nMP4 · MOV · AVI")
             return
         if self.hide_video:
             painter.setPen(QColor(theme_color("#afbdd2")))

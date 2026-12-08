@@ -602,10 +602,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
     def __init__(self, video: Path | None = None):
         super().__init__()
         self.setWindowTitle("Twins | Motion Workspace")
-        self.setMinimumSize(1100, 700)
+        self.setMinimumSize(1180, 720)
         available = self.screen().availableGeometry()
-        self.resize(min(ui_px(1440), max(self.minimumWidth(), available.width() - 16)),
-                    min(ui_px(880), max(self.minimumHeight(), available.height() - 40)))
+        self.resize(min(ui_px(1720), max(self.minimumWidth(), available.width() - 16)),
+                    min(ui_px(1040), max(self.minimumHeight(), available.height() - 40)))
         self.video_path = None
         self.init_mamma()
         self.project = None
@@ -975,13 +975,30 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         if name:
             self.load_video(Path(name))
 
-    def import_from_link(self):
-        """Paste a Bilibili / Douyin / YouTube link and open it like a local video."""
+    def import_from_link(self, url=None):
+        """Paste a Bilibili / Douyin / YouTube link and open it like a local video.
+
+        The library's paste row passes the link straight in; the menu entry
+        opens the same dialog empty.
+        """
         from .link_import_ui import LinkImportDialog
 
         dialog = LinkImportDialog(self)
+        if url:
+            dialog.edit.setText(str(url))
+            dialog.start_probe()
         if dialog.exec() == QDialog.Accepted and dialog.path is not None:
             self.load_video(Path(dialog.path))
+
+    def open_library_path(self, path):
+        """Open a row from the left library: a clip or a saved project."""
+        path = Path(path)
+        if path.is_dir():
+            path = path / 'project.json'
+        if path.suffix.lower() == '.json':
+            self.open_project_file(str(path))
+        elif path.exists():
+            self.load_video(path)
 
     def load_video(self, path):
         if self.model_choice.currentData()=='mamma':
@@ -1043,6 +1060,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
                 self.source_offset=float(read(self.workspace_root).get('time_offset',0.))
                 self.source_end=self.source_offset+info['duration']
                 self.restore_workspace_view(getattr(self,'_workspace_pending_view',{}))
+        if hasattr(self, 'refresh_library'):
+            self.refresh_library()
+        if hasattr(self, 'refresh_chips'):
+            self.refresh_chips()
         self.update_readiness()
 
     def video_failed(self, message):
@@ -1364,6 +1385,7 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             ("显示 / 隐藏检查器", "", self.toggle_inspector),
             ("全屏", "F11", self.toggle_fullscreen),
             ("设置…", "", lambda: show_appearance_settings(self)),
+            ("检查系统", "", lambda: self.start_jobs([("diagnose", [])])),
             ("帮助：工作区操作", "", self.show_workspace_help),
         ]
         CommandPalette(self, entries).exec()

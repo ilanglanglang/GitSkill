@@ -1,10 +1,12 @@
 """Editor workspace layout; processing and playback live in MainWindow."""
+from pathlib import Path
+
 from .tooltips import tooltip_text, plain_tooltip
 from .console_log import ConsoleLog
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer, QEvent
 from PySide6.QtGui import QIcon, QShortcut, QKeySequence
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QComboBox, QCheckBox,
-    QVBoxLayout, QHBoxLayout, QGroupBox, QSplitter,
+    QVBoxLayout, QHBoxLayout, QGroupBox, QSplitter, QTabWidget,
     QSpinBox, QDoubleSpinBox, QProgressBar, QTextEdit, QMessageBox, QSizePolicy, QStackedWidget, QApplication, QDialog, QStyle, QMenu)
 from .viewer import VideoView, MotionView
 from .timeline import TimelineSlider
@@ -12,8 +14,25 @@ from .motion_tools import MOTION_TOOLS
 from .paths import ROOT
 from .correction_settings import PRESETS
 from .sidebar_scroll import SettingsScrollArea
+from .library_ui import LibraryPanel
 from .theme import AppearanceDialog, apply_appearance, current_appearance, ui_px
 from .project_workspace_ui import DEFAULT_RESOURCE_MODE
+
+
+class _ChipLayer(QWidget):
+    """Transparent overlay that keeps viewer chips pinned to the picture edges."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("chipLayer")
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setGeometry(parent.rect())
+        parent.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Resize:
+            self.setGeometry(obj.rect())
+        return False
 
 
 class WrappedLabel(QLabel):
@@ -213,9 +232,10 @@ def build_workspace(w):
 
     main = QSplitter(Qt.Horizontal)
     main.setHandleWidth(4)
-    workspace_split = QSplitter(Qt.Vertical)
-    w.workspace_split = workspace_split
-    workspace_split.setHandleWidth(4)
+    w.body_split = main
+    w.library = LibraryPanel()
+    w.library.linkSubmitted.connect(lambda url: w.import_from_link(url))
+    w.library.openPath.connect(w.open_library_path)
     editors = QSplitter(Qt.Horizontal)
     # Allow the video and 3D editors to yield height to the expanded timeline.
     editors.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
@@ -225,11 +245,17 @@ def build_workspace(w):
     w.video_view.frame_presented.connect(w.present_frame)
     w.video_view.metadata_ready.connect(w.video_ready)
     w.video_view.decode_error.connect(w.video_failed)
-    video_panel, video_header = editor("Movie Clip", w.build_people_editor(w.video_view))
+    video_panel, video_header = editor("", w.build_people_editor(w.video_view))
     w.video_panel = video_panel
+    stage_area = video_panel.layout().itemAt(1).widget()
+    if stage_area is not None:
+        stage_area.setObjectName("stageArea")
+        if stage_area.layout() is not None:
+            stage_area.layout().setContentsMargins(ui_px(16), ui_px(16), ui_px(16), ui_px(12))
     transport = QWidget()
     transport.setObjectName("transportBar")
     transport.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+    transport.setFixedHeight(ui_px(34))
     w.transport_bar = QHBoxLayout(transport)
     w.transport_bar.setContentsMargins(8, 4, 8, 4)
     w.transport_bar.setSpacing(2)
@@ -240,7 +266,7 @@ def build_workspace(w):
     w.fps_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
     w.fps_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
     video_header.addWidget(w.fps_label, 1)
-    overlay = QCheckBox("Overlays")
+    overlay = QCheckBox("叠加")
     overlay.setChecked(True)
     overlay.setToolTip(tooltip_text('Show tracked people, detected points and the reconstructed skeleton projected through the saved camera over the video. Display only.'))
     def toggle_overlay(enabled):
@@ -250,7 +276,7 @@ def build_workspace(w):
     overlay.toggled.connect(toggle_overlay)
     w.video_overlay=overlay
     video_header.addWidget(overlay)
-    w.video_pixelate=QCheckBox("Pixelate")
+    w.video_pixelate=QCheckBox("像素化")
     w.video_pixelate.setChecked(w.video_view.obscure_video)
     w.video_pixelate.setToolTip(tooltip_text('Pixelate the Movie Clip, Camera Preview and source thumbnails for screen capture.'))
     w.video_block_size=QSpinBox()
@@ -258,7 +284,7 @@ def build_workspace(w):
     w.video_block_size.setValue(w.video_view.pixel_block)
     w.video_block_size.setToolTip(tooltip_text('Pixel block size in source pixels. Larger values hide more detail.'))
     w.video_block_size.setEnabled(w.video_view.obscure_video)
-    w.video_hidden=QCheckBox("Hide video")
+    w.video_hidden=QCheckBox("隐藏画面")
     w.video_hidden.setChecked(w.video_view.hide_video)
     w.video_hidden.setToolTip(tooltip_text('Hide source images in the Movie Clip, Camera Preview and thumbnail lists. Export Preview uses the original video and audio.'))
     def apply_video_privacy():
@@ -366,8 +392,43 @@ def build_workspace(w):
     motion_panel.layout().addLayout(object_tools)
     editors.addWidget(video_panel)
     editors.addWidget(motion_panel)
-    editors.setSizes([460, 650])
-    workspace_split.addWidget(editors)
+    editors.setSizes([920, 0])
+
+    # Viewer chrome: quiet chips floating on the picture, design style —
+    # mode + take top-left, rate + frame count top-right.
+    video_header.parentWidget().hide()
+    chips = _ChipLayer(w.video_view)
+    chip_column = QVBoxLayout(chips)
+    chip_column.setContentsMargins(ui_px(12), ui_px(12), ui_px(12), ui_px(12))
+    chip_column.setSpacing(0)
+    chip_row = QHBoxLayout()
+    chip_row.setSpacing(ui_px(8))
+    left_chip = QWidget()
+    left_chip.setObjectName("viewerChip")
+    left_chip.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+    left_row = QHBoxLayout(left_chip)
+    left_row.setContentsMargins(ui_px(10), 0, ui_px(10), 0)
+    left_row.setSpacing(ui_px(6))
+    w.viewer_badge = QLabel("2D")
+    w.viewer_badge.setObjectName("viewerBadge")
+    w.viewer_name = QLabel("未选择素材")
+    w.viewer_name.setObjectName("viewerName")
+    left_row.addWidget(w.viewer_badge)
+    left_row.addWidget(w.viewer_name)
+    chip_row.addWidget(left_chip, 0, Qt.AlignTop)
+    chip_row.addStretch(1)
+    right_chip = QWidget()
+    right_chip.setObjectName("viewerChip")
+    right_chip.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+    right_row = QHBoxLayout(right_chip)
+    right_row.setContentsMargins(ui_px(10), 0, ui_px(10), 0)
+    w.viewer_meta = QLabel("")
+    w.viewer_meta.setObjectName("viewerMeta")
+    right_row.addWidget(w.viewer_meta)
+    right_chip.hide()
+    chip_row.addWidget(right_chip, 0, Qt.AlignTop)
+    chip_column.addLayout(chip_row)
+    chip_column.addStretch(1)
 
     w.slider = TimelineSlider(Qt.Horizontal)
     w.motion_view.foot_lock_activity = w.slider.active_contacts
@@ -379,10 +440,10 @@ def build_workspace(w):
     w.slider.contacts_edit_started.connect(w.stop_playback)
     w.slider.contacts_changed.connect(w.foot_contacts_changed)
     w.slider.contacts_reset.connect(w.reset_foot_contacts)
-    timeline_panel, timeline_header = editor("Timeline", w.slider)
+    timeline_panel, timeline_header = editor("时间线", w.slider)
     w.timeline_panel = timeline_panel
     w.timeline_help_dialog = QMessageBox(w)
-    w.timeline_help_dialog.setWindowTitle("Timeline Help")
+    w.timeline_help_dialog.setWindowTitle("时间线帮助")
     w.timeline_help_dialog.setTextFormat(Qt.PlainText)
     w.timeline_help_dialog.setText(
         "Click or drag the frame ruler, or drag the blue frame-number box to seek.\n"
@@ -411,35 +472,29 @@ def build_workspace(w):
     timeline_header.insertWidget(1, w.timeline_help_button)
     timeline_header.addStretch()
     bar = w.transport_bar
+    bar.setContentsMargins(ui_px(16), 0, ui_px(16), 0)
+    bar.setSpacing(0)
     bar.addStretch(1)
-    w.frame_number = QSpinBox()
-    w.frame_number.setRange(1, 1)
-    w.frame_number.setToolTip(tooltip_text("Enter a frame number to jump to it. The first frame is 1."))
-    w.frame_number.valueChanged.connect(lambda value: w.slider.setValue(value - 1))
-    bar.addWidget(w.frame_number)
-    w.time_label = QLabel("0.00 / 0.00 s")
-    w.time_label.setObjectName("timecode")
-    w.time_label.setToolTip('Current playback time / clip duration, in seconds.')
-    bar.addWidget(w.time_label)
-    bar.addSpacing(10)
+
     def icon_button(icon_name, callback, parent_layout):
         control = QPushButton("")
         control.setObjectName("transport")
         control.setIcon(QIcon(str(ROOT / f"assets/icons/{icon_name}.svg")))
         control.setIconSize(QSize(ui_px(14), ui_px(14)))
-        control.setFixedWidth(ui_px(30))
+        control.setFixedSize(ui_px(28), ui_px(28))
         control.clicked.connect(callback)
         parent_layout.addWidget(control)
         return control
-    bar.addSpacing(8)
     first = icon_button("first", lambda: w.step_frames(-w.slider.maximum()), bar)
     first.setToolTip(tooltip_text("First Frame (Home)"))
     w.previous_frame = icon_button("prev", lambda: w.step_frames(-1), bar)
     w.previous_frame.setToolTip(tooltip_text("Previous Frame (Left Arrow)"))
-    w.play_button = button("", w.toggle_play, bar)
-    w.play_button.setObjectName("transport")
-    w.play_button.setFixedWidth(ui_px(34))
+    w.play_button = QPushButton("")
+    w.play_button.setObjectName("playButton")
+    w.play_button.setFixedSize(ui_px(28), ui_px(28))
     w.play_button.setIconSize(QSize(ui_px(14), ui_px(14)))
+    w.play_button.clicked.connect(w.toggle_play)
+    bar.addWidget(w.play_button)
     w.play_icon = QIcon(str(ROOT / "assets/icons/play.svg"))
     w.pause_icon = QIcon(str(ROOT / "assets/icons/pause.svg"))
     w.set_playback_indicator(False)
@@ -447,28 +502,59 @@ def build_workspace(w):
     w.next_frame_button.setToolTip(tooltip_text("Next Frame (Right Arrow)"))
     last = icon_button("last", lambda: w.step_frames(w.slider.maximum()), bar)
     last.setToolTip(tooltip_text("Last Frame (End)"))
-    w.loop_playback = QPushButton("Loop")
+
+    divider = QFrame()
+    divider.setObjectName("hairline")
+    divider.setFixedSize(ui_px(1), ui_px(16))
+    bar.addSpacing(ui_px(10))
+    bar.addWidget(divider)
+    bar.addSpacing(ui_px(10))
+
+    w.time_label = QLabel("00:00:00:00")
+    w.time_label.setObjectName("timecode")
+    w.time_label.setToolTip('当前播放时间 / 素材时长。')
+    bar.addWidget(w.time_label)
+    w.frame_total = QLabel("/ 0")
+    w.frame_total.setObjectName("frameTotal")
+    w.frame_total.setToolTip('当前帧 / 总帧数。')
+    bar.addSpacing(ui_px(10))
+    bar.addWidget(w.frame_total)
+    w.frame_number = QSpinBox()
+    w.frame_number.setRange(1, 1)
+    w.frame_number.setFixedWidth(ui_px(58))
+    w.frame_number.setToolTip(tooltip_text("Enter a frame number to jump to it. The first frame is 1."))
+    w.frame_number.valueChanged.connect(lambda value: w.slider.setValue(value - 1))
+    bar.addSpacing(ui_px(6))
+    bar.addWidget(w.frame_number)
+
+    bar.addStretch(1)
+    w.loop_playback = QPushButton("")
     w.loop_playback.setObjectName("transport")
+    w.loop_playback.setIcon(QIcon(str(ROOT / "assets/icons/loop.svg")))
+    w.loop_playback.setIconSize(QSize(ui_px(14), ui_px(14)))
+    w.loop_playback.setFixedSize(ui_px(28), ui_px(28))
     w.loop_playback.setAccessibleName("Loop Playback")
     w.loop_playback.setToolTip(tooltip_text("Repeat the clip. Turn off to play once and hold the last frame."))
     w.loop_playback.setCheckable(True)
     w.loop_playback.setChecked(True)
     w.loop_playback.toggled.connect(w.reset_play_clock)
     bar.addWidget(w.loop_playback)
-    bar.addStretch(1)
+    bar.addSpacing(ui_px(8))
     w.play_speed = QComboBox()
+    w.play_speed.setObjectName("speedSelect")
     w.play_speed.setToolTip('Change preview playback speed. Exported timing stays unchanged.')
     for label, speed in [("0.25x", .25), ("0.5x", .5), ("1x", 1.), ("1.5x", 1.5), ("2x", 2.)]:
         w.play_speed.addItem(label, speed)
     w.play_speed.setCurrentIndex(2)
     w.play_speed.currentIndexChanged.connect(w.reset_play_clock)
+    w.play_speed.setFixedWidth(ui_px(66))
     bar.addWidget(w.play_speed)
     actions = QWidget()
     actions.setObjectName("editorHeader")
     actions.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
     action_bar = QHBoxLayout(actions)
     action_bar.setContentsMargins(9, 3, 6, 3)
-    w.clip_label = QLabel("Clip: no video")
+    w.clip_label = QLabel("片段：无素材")
     w.clip_label.setMinimumWidth(0)
     w.clip_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
     action_bar.addWidget(w.clip_label, 1)
@@ -482,11 +568,11 @@ def build_workspace(w):
     contact_controls.addWidget(w.object_contact_person)
     w.object_contact_controls.hide()
     action_bar.addWidget(w.object_contact_controls)
-    w.reset_footlocks_button=button('Reset Locks',w.reset_foot_contacts,action_bar)
+    w.reset_footlocks_button=button('重置锁定',w.reset_foot_contacts,action_bar)
     w.reset_footlocks_button.setToolTip(tooltip_text('Restore automatic contact timings for this person. Click Apply Correction to update the motion.'))
-    w.timeline_frame_all_button = button("Frame All", w.slider.frame_all, action_bar)
+    w.timeline_frame_all_button = button("全览", w.slider.frame_all, action_bar)
     w.timeline_frame_all_button.setToolTip('Fit the full clip in the timeline.')
-    w.reset_trim_button = button("Reset Trim", w.slider.reset_trim, action_bar)
+    w.reset_trim_button = button("重置裁剪", w.slider.reset_trim, action_bar)
     w.reset_trim_button.setToolTip(tooltip_text("Restore the full clip for playback and reconstruction"))
     timeline_panel.layout().insertWidget(1, actions)
     def frame_range(_, maximum):
@@ -494,18 +580,55 @@ def build_workspace(w):
     w.slider.rangeChanged.connect(frame_range)
     w.slider.valueChanged.connect(w.seek)
     w.slider.setRange(0, 0)
-    workspace_split.addWidget(timeline_panel)
-    workspace_split.setSizes([650, 150])
-    workspace_split.setStretchFactor(0, 1)
-    workspace_split.setStretchFactor(1, 0)
-    main.addWidget(workspace_split)
+    main.addWidget(editors)
+    main.setStretchFactor(1, 1)
 
-    sidebar = QWidget()
-    sidebar.setObjectName("modelSidebar")
+    # Inspector: five tabs, same shelves the design uses.
+    sidebar = QFrame()
+    sidebar.setObjectName("inspector")
+    sidebar.setMinimumWidth(ui_px(300))
+    sidebar.setMaximumWidth(ui_px(440))
     w.appearance_sidebar = sidebar
     side_layout = QVBoxLayout(sidebar)
-    side_layout.setContentsMargins(4, 0, 4, 0)
-    side_layout.setSpacing(7)
+    side_layout.setContentsMargins(0, 0, 0, 0)
+    side_layout.setSpacing(0)
+    tab_bar = QWidget()
+    tab_bar.setObjectName("inspectorTabs")
+    tab_bar.setFixedHeight(ui_px(36))
+    tab_row = QHBoxLayout(tab_bar)
+    tab_row.setContentsMargins(0, 0, 0, 0)
+    tab_row.setSpacing(0)
+    w.inspector_stack = QStackedWidget()
+    w.inspector_stack.setObjectName("inspectorStack")
+    tab_buttons = []
+    for index, title in enumerate(("媒体", "跟踪", "模型", "骨骼", "导出")):
+        control = QPushButton(title)
+        control.setObjectName("inspectorTab")
+        control.setCheckable(True)
+        control.setAutoExclusive(True)
+        control.clicked.connect(lambda _checked=False, i=index: w.inspector_stack.setCurrentIndex(i))
+        tab_row.addWidget(control, 1)
+        tab_buttons.append(control)
+    w.inspector_tab_buttons = tab_buttons
+    side_layout.addWidget(tab_bar)
+    side_layout.addWidget(w.inspector_stack, 1)
+
+    def inspector_page():
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(ui_px(16), ui_px(16), ui_px(16), ui_px(12))
+        layout.setSpacing(ui_px(12))
+        w.inspector_stack.addWidget(page)
+        return page, layout
+
+    media_page, media_layout = inspector_page()
+    track_page, track_layout = inspector_page()
+    model_page, model_layout = inspector_page()
+    bone_page, bone_layout = inspector_page()
+    export_page, export_layout = inspector_page()
+    tab_buttons[2].setChecked(True)
+    w.inspector_stack.setCurrentIndex(2)
+
     scroll = SettingsScrollArea()
     scroll.setObjectName("modelSettings")
     scroll.viewport().setObjectName("modelSettingsViewport")
@@ -551,7 +674,7 @@ def build_workspace(w):
     selector.addWidget(w.refine_preview_note)
     model_help_row = QHBoxLayout()
     model_help_row.addStretch()
-    w.model_help = QPushButton('? Model Guide')
+    w.model_help = QPushButton('? 模型说明')
     w.model_help.setToolTip(tooltip_text('Compare motion quality, finger support, speed and memory use.'))
     w.model_help.clicked.connect(w.show_model_guide)
     model_help_row.addWidget(w.model_help)
@@ -792,7 +915,7 @@ def build_workspace(w):
         w.first_person_camera.addItem(text,value)
     w.first_person_camera.setToolTip("Automatic estimates camera motion with VGGT-Omega. A calibrated JSON can supply the camera path.")
     first_person_group.addWidget(w.first_person_camera)
-    w.first_person_adjust_camera=QPushButton("Adjust Camera")
+    w.first_person_adjust_camera=QPushButton("调整相机")
     w.first_person_adjust_camera.setEnabled(False)
     w.first_person_adjust_camera.setToolTip("Edit the first camera pose in the 3D viewport.")
     w.first_person_adjust_camera.clicked.connect(w.start_first_person_camera_edit)
@@ -852,39 +975,90 @@ def build_workspace(w):
     w.analyze_button.setToolTip(tooltip_text("Find body points in the video for GVHMR refinement. Reconstruct 3D normally includes this step when needed."))
     content_layout.addStretch()
     scroll.setWidget(content)
-    side_layout.addWidget(scroll, 1)
+    model_layout.addWidget(scroll, 1)
     w.model_actions = QFrame()
     w.model_actions.setObjectName("modelActions")
     action_buttons = QVBoxLayout(w.model_actions)
     action_buttons.setContentsMargins(4, 7, 4, 6)
     action_buttons.setSpacing(7)
-    w.run_button = button("Reconstruct 3D", w.run_full, action_buttons)
+    w.run_button = button("重建 3D", w.run_full, action_buttons)
     w.run_button.setToolTip(tooltip_text('Create 3D motion for checked people in the trimmed video range using the selected model and settings. Reuses valid completed steps.'))
     w.run_button.setObjectName("primary")
-    w.mesh_button = button("Prepare Preview", w.prepare_mesh, action_buttons)
+    w.mesh_button = button("生成预览", w.prepare_mesh, action_buttons)
     w.mesh_button.setToolTip(tooltip_text('Prepare the 3D mesh and skeleton from the selected motion result. Available after reconstruction; does not run AI inference again.'))
-    w.cancel_button = button("Cancel Job", w.cancel_job, action_buttons)
+    w.cancel_button = button("取消任务", w.cancel_job, action_buttons)
     w.cancel_button.setToolTip('Stop the current processing queue. Completed results are kept.')
     w.cancel_button.setEnabled(False)
     w.model_actions.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-    side_layout.addWidget(w.model_actions)
+    model_layout.addWidget(w.model_actions)
     w.settings_scroll=scroll
     scroll.contentLayoutChanged.connect(lambda: fit_model_sidebar(w))
     w.model_choice.currentIndexChanged.connect(w.select_model)
     # Connected after select_model so a refused pick is already reverted.
     w.model_choice.currentIndexChanged.connect(w.remember_model_pick)
+
+    # Media tab: clip privacy and overlay switches, grouped as one quiet block.
+    media_note = QLabel("画面")
+    media_note.setObjectName("inspectorSection")
+    media_layout.addWidget(media_note)
+    for widget in (w.video_overlay, w.video_pixelate, w.video_block_size, w.video_hidden):
+        widget.setParent(media_page)
+        media_layout.addWidget(widget)
+    media_layout.addSpacing(6)
+    media_privacy = QLabel("预览叠加与隐私处理只影响显示，不改变重建与导出。")
+    media_privacy.setObjectName("muted")
+    media_privacy.setWordWrap(True)
+    media_layout.addWidget(media_privacy)
+    media_layout.addStretch(1)
+
+    # Track tab: the people list keeps its own panel and behaviours.
+    track_note = QLabel("人物与对象")
+    track_note.setObjectName("inspectorSection")
+    track_layout.addWidget(track_note)
+    people_panel = getattr(w, 'people_panel', None)
+    if people_panel is not None:
+        people_panel.setMinimumWidth(0)
+        people_panel.setMaximumWidth(16777215)
+        track_layout.addWidget(people_panel, 1)
+    movie_footer = getattr(w, 'movie_footer', None)
+    if movie_footer is not None:
+        track_layout.addWidget(movie_footer)
+
+    # Bone tab: skeleton display options.
+    bone_note = QLabel("骨架与视口")
+    bone_note.setObjectName("inspectorSection")
+    bone_layout.addWidget(bone_note)
+    for widget in (w.bone_overlay, w.mano_overlay, w.face_overlay, w.view_choice, w.follow_actor):
+        widget.setParent(bone_page)
+        bone_layout.addWidget(widget)
+    bone_layout.addStretch(1)
+
+    # Export tab: the same three exits as File > Export, one click each.
+    export_note = QLabel("输出")
+    export_note.setObjectName("inspectorSection")
+    export_layout.addWidget(export_note)
+    w.inspector_export = button("导出 FBX / BVH / Blender…", w.save_fbx, export_layout)
+    w.inspector_export.setObjectName("primary")
+    w.inspector_export_preview = button("导出预览 MP4…", w.save_preview, export_layout)
+    w.inspector_folder = button("打开项目文件夹", w.open_folder, export_layout)
+    export_layout.addStretch(1)
+
+    main.insertWidget(0, w.library)
     main.addWidget(sidebar)
-    main.setSizes([1120, 260])
-    main.setStretchFactor(0, 1)
-    main.setStretchFactor(1, 0)
+    main.setSizes([330, 1120, 340])
+    main.setStretchFactor(0, 0)
+    main.setStretchFactor(1, 1)
+    main.setStretchFactor(2, 0)
     root.addWidget(main, 1)
+    root.addWidget(timeline_panel)
+    timeline_panel.setMinimumHeight(ui_px(150))
     w.progress = QProgressBar()
     w.progress.setFixedHeight(6)
     w.progress.setValue(0)
     w.progress.setTextVisible(False)
     root.addWidget(w.progress)
     footer = QHBoxLayout()
-    w.status = QLabel("Ready. Open a video or a project.")
+    w.status = QLabel("就绪。打开视频或项目。")
     w.status.setObjectName("status")
     w.status.setMinimumWidth(0)
     w.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -893,6 +1067,9 @@ def build_workspace(w):
     w.task_info.setObjectName('taskInfo')
     w.task_info.setToolTip(tooltip_text('Step left estimates time for the current step; Total left estimates the remaining queue. Estimates appear once enough timing data is available and may change.'))
     footer.addWidget(w.task_info)
+    w.status_stats=QLabel('')
+    w.status_stats.setObjectName('statusRight')
+    footer.addWidget(w.status_stats)
     w.log = ConsoleLog()
     from .resource_safety import message
     w.log.append(message(w.resource_safety.isChecked()))
@@ -900,7 +1077,7 @@ def build_workspace(w):
     w.log.setUndoRedoEnabled(False)
     w.log.document().setMaximumBlockCount(500)
     w.log.setVisible(False)
-    w.details = button("Console", lambda: w.log.setVisible(not w.log.isVisible()), footer)
+    w.details = button("控制台", lambda: w.log.setVisible(not w.log.isVisible()), footer)
     w.details.setToolTip('Show or hide processing details and error messages.')
     root.addLayout(footer)
     root.addWidget(w.log)
@@ -908,17 +1085,73 @@ def build_workspace(w):
     w.slider.contacts_changed.connect(lambda *_: w.refresh_history_buttons())
     w.refresh_history_buttons()
 
+    def clock(seconds):
+        try:
+            seconds = max(0.0, float(seconds))
+        except (TypeError, ValueError):
+            return ''
+        return f"{int(seconds)//60:02d}:{int(seconds)%60:02d}"
+
+    def refresh_library():
+        """Feed the left column from the live session instead of mock rows."""
+        sources, exports, projects = [], [], []
+        info = getattr(w, 'info', None) or {}
+        path = getattr(w, 'video_path', None)
+        if path:
+            meta = ''
+            if info:
+                meta = f"{info.get('width', 0)}×{info.get('height', 0)} · {info.get('fps', 0):.2f} fps · {clock(info.get('duration', 0))}"
+            sources.append((Path(path).name, meta, path))
+        try:
+            from .recent_projects import available_projects
+            for folder in available_projects()[:8]:
+                exports.append((folder.name, '项目 · 双击打开', folder / 'project.json'))
+                projects.append((folder.name, str(folder), folder / 'project.json'))
+        except (ImportError, OSError, ValueError):
+            pass
+        w.library.set_sources(sources)
+        w.library.set_exports(exports)
+        w.library.set_projects(projects)
+        w.viewer_name.setText(Path(path).name if path else '未选择素材')
+
+    w.refresh_library = refresh_library
+    refresh_library()
+
+    def refresh_chips():
+        info = getattr(w, 'info', None) or {}
+        bits = []
+        if info:
+            bits.append(f"{info.get('fps', 0):.0f} fps")
+            bits.append(f"{w.slider.maximum() + 1:,} 帧")
+        w.viewer_meta.setText('  ·  '.join(bits))
+        w.viewer_meta.parentWidget().setVisible(bool(bits))
+        stats = []
+        if info:
+            stats.append(f"{info.get('fps', 0):.0f} fps")
+            stats.append(f"{w.slider.maximum() + 1:,} 帧")
+        model = w.model_choice.currentText() if hasattr(w, 'model_choice') else ''
+        if model:
+            stats.append(model)
+        w.status_stats.setText('  ·  '.join(stats))
+    w.refresh_chips = refresh_chips
+    status_timer = QTimer(w)
+    status_timer.setInterval(900)
+    status_timer.timeout.connect(refresh_chips)
+    status_timer.start()
+
     for label, mode, tip in (("仅 2D 画面", '2d', '只显示原始视频与 2D 跟踪叠加。'),
                              ("仅 3D 视口", '3d', '只显示重建出的 3D 运动视口。'),
-                             ("双联（默认）", 'both', '画面与视口并排显示。')):
+                             ("双联", 'both', '画面与视口并排显示。')):
         action = w.layout_button.menu().addAction(label)
         action.setToolTip(tip)
         action.triggered.connect(lambda _checked=False, m=mode: w.set_view_layout(m))
+    w.set_view_layout('2d')
     QShortcut(QKeySequence("Ctrl+K"), w, activated=w.show_command_palette)
     QShortcut(QKeySequence("F11"), w, activated=w.toggle_fullscreen)
     QShortcut(QKeySequence("Ctrl+Z"), w, activated=w.undo_contact_edit)
     QShortcut(QKeySequence("Ctrl+Shift+Z"), w, activated=w.redo_contact_edit)
-    file_menu = w.menuBar().addMenu("File")
+    w.menuBar().setVisible(False)
+    file_menu = w.menuBar().addMenu("文件")
     w.open_actions = [file_menu.addAction("Open Video...", w.choose_video), file_menu.addAction("Open Project...", w.choose_project)]
     w.link_action = file_menu.addAction('Import from Link...', w.import_from_link)
     w.link_action.setToolTip(tooltip_text('Paste a Bilibili, Douyin or YouTube video link and download it as a local clip before reconstructing.'))
@@ -961,7 +1194,7 @@ def build_workspace(w):
     file_menu.addAction("Settings...", lambda: show_appearance_settings(w))
     file_menu.addSeparator()
     file_menu.addAction("Exit", w.close)
-    help_menu = w.menuBar().addMenu("Help")
+    help_menu = w.menuBar().addMenu("帮助")
     w.check_system_action = help_menu.addAction("Check System", lambda: w.start_jobs([("diagnose", [])]))
     help_menu.addAction("Controls", lambda: QMessageBox.information(w, "Workspace Controls",
         "Space: Play / Pause\nLeft / Right: Step one frame\nShift + Left / Right: Step one second\nHome / End: First / last frame\n\nViewport: LMB orbit, MMB / RMB pan, wheel zoom\nGizmo: click an axis to align the view\nTimeline: drag video clip edges to trim\n[ / ]: set the start / inclusive end at the current frame\nAlt+[ / Alt+]: reset the start / end\nClick the frame ruler or drag the blue frame box to seek\nWheel to zoom; MMB to pan; Reset Trim restores the full clip\nClick ? in the timeline header for editing help.\nPlayback and reconstruction use the selected video clip range.\n\nThe mesh shows the selected motion result.\nFlowHMR and ExMR track fingers directly. GVHMR uses optional HandFlow for finger tracking.\nUse File > Export to choose FBX, BVH or a portable Blender project and save the displayed animation."))

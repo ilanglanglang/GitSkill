@@ -7,8 +7,8 @@ from .theme import is_light_theme, theme_color, ui_px
 from .foot_contacts import BODY_COLORS, BODY_TRACKS, FOOT_COLORS, normalize_track
 CONTACT_COLORS=(*FOOT_COLORS,"#79a9db","#bf8dcf")
 FIXED_CONTACT_ROWS=len(CONTACT_COLORS)
-BODY_SUMMARY_LABEL='Body'
-CONTACT_LABELS=("L foot","R foot","L hand","R hand",*(label for _,_,label in BODY_TRACKS))
+BODY_SUMMARY_LABEL='接触'
+CONTACT_LABELS=("左脚","右脚","左手","右手",*(label for _,_,label in BODY_TRACKS))
 
 
 class FootLockEditor:
@@ -443,8 +443,8 @@ class FootLockEditor:
             enabled=self._row_enabled(foot)
             if not enabled or not self.contacts_available:
                 p.setPen(QColor(theme_color('#777777')))
-                message='Disabled' if not enabled else ('No reconstructed person or matching clip interval' if
-                    self.object_contact_bounds is not None else 'Apply Correction to generate locks')
+                message='已停用' if not enabled else ('没有可重建的人物或时间区间' if
+                    self.object_contact_bounds is not None else '应用修正后生成锁定')
                 p.drawText(QRectF(self.LEFT+8,y,max(0,self.width()-self.LEFT-25),self.TRACK_HEIGHT),Qt.AlignVCenter,message)
                 continue
             color=CONTACT_COLORS[foot] if foot<FIXED_CONTACT_ROWS else theme_color(*BODY_COLORS)

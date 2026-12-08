@@ -30,13 +30,49 @@ QListWidget#paletteList { background:@panel@; border:0; padding:4px; outline:0; 
 QListWidget#paletteList::item { padding:6px 10px; border-radius:@radius@px; }
 QListWidget#paletteList::item:selected { background:@accent@; color:@accent_text@; }
 QFrame#hairline { background:@line@; border:0; }
+/* Left library */
+QFrame#library { background:@panel@; border:0; border-right:1px solid @line@; }
+QWidget#libraryTabs { background:@panel@; border-bottom:1px solid @group_border@; }
+QPushButton#libraryTab { background:transparent; border:0; border-bottom:2px solid transparent; padding:0 0 0 0; color:@muted@; font-size:12px; font-weight:590; min-height:34px; }
+QPushButton#libraryTab:hover { color:@text@; }
+QPushButton#libraryTab:checked { color:@text@; border-bottom:2px solid @accent@; }
+QLineEdit#librarySearch, QLineEdit#libraryLink { background:@control@; border:0; border-radius:@radius@px; padding:0 8px; min-height:26px; color:@text@; font-size:11px; }
+QLineEdit#librarySearch:focus, QLineEdit#libraryLink:focus { border:1px solid @accent@; }
+QPushButton#libraryFetch { background:@control@; border:0; border-radius:@radius@px; min-height:28px; padding:0 12px; color:@text@; font-size:11px; font-weight:590; }
+QPushButton#libraryFetch:hover { background:@control_hover@; }
+QLabel#sectionTitle { color:@muted@; font-size:10px; font-weight:590; letter-spacing:0.4px; min-height:28px; padding:0 16px; }
+QListWidget#libraryList { background:transparent; border:0; outline:0; padding:0 0 6px 0; }
+QListWidget#libraryList::item { border:0; padding:0; margin:0; }
+QListWidget#libraryList::item:selected, QListWidget#libraryList::item:hover { background:@control_hover@; }
+QWidget#libraryRow { background:transparent; }
+QLabel#libraryName { color:@text@; font-size:11px; font-weight:510; }
+QLabel#libraryMeta { color:@status@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; }
+QLabel#libraryEmpty { color:@disabled_text@; font-size:11px; padding:18px 20px; }
+/* Inspector */
+QFrame#inspector { background:@panel@; border:0; border-left:1px solid @line@; }
+QWidget#inspectorTabs { background:@panel@; border-bottom:1px solid @group_border@; }
+QPushButton#inspectorTab { background:transparent; border:0; border-bottom:2px solid transparent; border-radius:0; color:@muted@; font-size:11px; font-weight:510; padding:0; }
+QPushButton#inspectorTab:hover { color:@text@; background:transparent; }
+QPushButton#inspectorTab:checked { color:@text@; background:transparent; border-bottom:2px solid @accent@; }
+QStackedWidget#inspectorStack { background:@panel@; }
+QLabel#inspectorSection { color:@muted@; font-size:10px; font-weight:590; letter-spacing:0.4px; }
+/* Viewer chrome */
+QWidget#stageArea { background:@window@; }
+QWidget#chipLayer { background:transparent; }
+QWidget#viewerChip { background:rgba(20,20,22,0.78); border-radius:@radius@px; min-height:24px; max-height:24px; }
+QLabel#viewerBadge { color:@muted@; font-size:10px; font-weight:590; letter-spacing:0.4px; padding-right:2px; }
+QLabel#viewerName { color:@text@; font-size:10px; font-weight:510; letter-spacing:0.6px; }
+QLabel#viewerMeta { color:@muted@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; }
+QWidget#viewerTop { background:@window@; border-bottom:1px solid @line@; }
+QLabel#viewerMeta { color:@muted@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; }
+QLabel#statusRight { color:@status@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; padding:3px 8px; }
 QLabel#timecode { color:@strong@; font-family:Consolas,"Cascadia Mono",monospace; font-size:12px; padding:0 4px; }
 QTabWidget#peopleTabs::pane { background:@panel@; border:0; }
 QTabWidget#peopleTabs QTabBar::tab, QTabBar#modelManagerTabs::tab { background:@header@; border:1px solid @line@; padding:5px 12px; color:@status@; }
 QTabWidget#peopleTabs QTabBar::tab:!selected:hover, QTabBar#modelManagerTabs::tab:!selected:hover { background:@control@; color:@text@; }
 QTabWidget#peopleTabs QTabBar::tab:selected, QTabBar#modelManagerTabs::tab:selected { background:@accent@; border-color:@accent_border@; color:@accent_text@; }
-QGroupBox { border:1px solid @group_border@; border-radius:@radius@px; margin-top:16px; padding:9px 8px 7px; font-weight:600; }
-QGroupBox::title { subcontrol-origin:margin; left:8px; padding:0 3px; color:@group_title@; }
+QGroupBox { border:0; margin-top:15px; padding:0; font-size:11px; font-weight:600; color:@muted@; letter-spacing:0.7px; }
+QGroupBox::title { subcontrol-origin:margin; left:0; padding:0 0 2px 0; color:@muted@; }
 QPushButton { background:@control@; border:1px solid @border@; border-radius:@radius@px; padding:5px 10px; color:@text@; }
 QPushButton:hover { background:@control_hover@; }
 QPushButton:pressed { background:@control_pressed@; }
@@ -44,9 +80,16 @@ QPushButton:disabled { color:@disabled_text@; background:@disabled_bg@; border-c
 QPushButton#primary { background:@accent@; border-color:@accent_border@; color:@accent_text@; font-weight:600; }
 QPushButton#primary:hover { background:@accent_hover@; }
 QPushButton#primary:pressed { background:@accent_border@; }
-QPushButton#transport { padding:3px; min-width:25px; }
-QPushButton#transport:checked { background:@accent@; border-color:@accent_border@; color:@accent_text@; }
-QPushButton#transport:checked:hover { background:@accent_hover@; }
+QPushButton#transport { background:transparent; border:0; border-radius:@radius@px; padding:0; }
+QPushButton#transport:hover { background:@control_hover@; }
+QPushButton#transport:checked { background:transparent; }
+QPushButton#playButton { background:@accent@; border:0; border-radius:@radius@px; }
+QPushButton#playButton:hover { background:@accent_hover@; }
+QPushButton#playButton:pressed { background:@accent_border@; }
+QLabel#frameTotal { color:@status@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; }
+QComboBox#speedSelect { background:transparent; border:0; color:@muted@; font-size:11px; padding:0 4px; }
+QComboBox#speedSelect:hover { color:@text@; }
+QComboBox#speedSelect::drop-down { border:0; width:0px; }
 QComboBox,QAbstractSpinBox { background:@input@; border:1px solid @border@; border-radius:@radius@px; padding:3px 6px; min-height:20px; }
 QComboBox:hover,QAbstractSpinBox:hover { border-color:@hover_border@; }
 QComboBox::drop-down { border:0; width:18px; }
@@ -95,18 +138,18 @@ ACCENT_ALIASES = {'#ff8a3d': 'accent', '#ffa263': 'accent_hover', '#e6742a': 'ac
 PALETTES = {
     # Final Cut Pro / Houdini style dark workstation.
     'dark': {
-        'is_light': False, 'radius': 3, 'check_radius': 2,
-        'window': '#17171a', 'panel': '#202022', 'header': '#1a1a1c',
-        'control': '#2c2c30', 'control_hover': '#35353a', 'control_pressed': '#232326',
-        'disabled_bg': '#1c1c1e', 'border': '#2b2b2e', 'line': '#2b2b2e',
-        'input': '#18181a', 'hover_border': '#3d3d43',
+        'is_light': False, 'radius': 4, 'check_radius': 3,
+        'window': '#1a1a1c', 'panel': '#202022', 'header': '#1a1a1c',
+        'control': '#262629', 'control_hover': '#2c2c30', 'control_pressed': '#222225',
+        'disabled_bg': '#202022', 'border': '#2b2b2e', 'line': '#2b2b2e',
+        'input': '#262629', 'hover_border': '#3a3a40',
         'accent': '#0a84ff', 'accent_hover': '#3d9bff', 'accent_border': '#0a6fd6',
-        'accent_text': '#ffffff', 'text': '#eaeaea', 'strong': '#f5f5f7',
-        'muted': '#8e8e94', 'status': '#9a9aa0', 'info': '#0a84ff',
-        'group_border': '#2b2b2e', 'group_title': '#c7c7cc',
-        'disabled_text': '#5f5f66', 'indicator_border': '#54545a',
-        'progress_bg': '#141416', 'scroll': '#3a3a3f', 'scroll_hover': '#4c4c52',
-        'tooltip_bg': '#0f0f11', 'tooltip_text': '#eaeaea', 'tooltip_border': '#333338',
+        'accent_text': '#ffffff', 'text': '#f2f2f3', 'strong': '#f2f2f3',
+        'muted': '#a6a6ab', 'status': '#737379', 'info': '#0a84ff',
+        'group_border': '#242427', 'group_title': '#a6a6ab',
+        'disabled_text': '#5c5c61', 'indicator_border': '#54545a',
+        'progress_bg': '#141416', 'scroll': '#3a3a40', 'scroll_hover': '#4c4c52',
+        'tooltip_bg': '#141416', 'tooltip_text': '#f2f2f3', 'tooltip_border': '#2b2b2e',
     },
     # DeepSeek style: airy light surfaces, blue accent, softer corners.
     'deepseek': {
