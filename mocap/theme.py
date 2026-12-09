@@ -114,6 +114,13 @@ QCheckBox { spacing:6px; min-height:26px; }
 QCheckBox::indicator { width:14px; height:14px; border:1px solid @indicator_border@; border-radius:@check_radius@px; background:@input@; }
 QCheckBox::indicator:hover { border-color:@accent_hover@; background:@control@; }
 QCheckBox::indicator:checked { border-color:@accent_border@; background:@accent@; image:url("CHECK_ICON"); }
+QCheckBox#switchCheck { min-height:28px; spacing:8px; }
+QCheckBox#switchCheck::indicator { width:34px; height:18px; border:0; background:transparent; image:url("SWITCH_OFF"); }
+QCheckBox#switchCheck::indicator:hover { image:url("SWITCH_OFF"); }
+QCheckBox#switchCheck::indicator:checked { border:0; background:transparent; image:url("SWITCH_ON"); }
+QLabel#settingHelp { color:@status@; font-size:10px; }
+QLabel#settingLabel { color:@text@; font-size:11px; }
+QWidget#settingRow { background:transparent; }
 QCheckBox::indicator:disabled { border-color:@hover_border@; background:@disabled_bg@; }
 QListWidget#peopleList::item,QListWidget#streamPeopleList::item { min-height:24px; }
 QListWidget#peopleList::indicator,QListWidget#streamPeopleList::indicator { width:16px; height:16px; border:1px solid @indicator_border@; border-radius:@check_radius@px; background:@input@; }
@@ -419,7 +426,10 @@ def apply_appearance(app, theme, scale):
         palette.setColor(QPalette.Link, QColor(colors['info']))
     app.setPalette(palette)
     style = scaled_style(style_for(theme))
-    app.setStyleSheet(style.replace('CHECK_ICON',(ROOT/'assets/icons/check.svg').as_posix()))
+    style = style.replace('CHECK_ICON', (ROOT/'assets/icons/check.svg').as_posix())
+    style = style.replace('SWITCH_OFF', (ROOT/'assets/icons/switch-off.svg').as_posix())
+    style = style.replace('SWITCH_ON', (ROOT/'assets/icons/switch-on.svg').as_posix())
+    app.setStyleSheet(style)
     for widget in app.allWidgets():
         style = widget.property('baseAppearanceStyle')
         if style:

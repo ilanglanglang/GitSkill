@@ -1198,6 +1198,51 @@ def build_workspace(w):
     w.inspector_folder = button("打开项目文件夹", w.open_folder, export_layout)
     export_layout.addStretch(1)
 
+    # Property sheet conventions learned from FlowHMR: a switch per option plus
+    # one quiet line of help underneath, instead of a bare list of checkboxes.
+    switch_targets = []
+    for name, hint in (('video_overlay', '在画面上叠加 3D 动作'),
+                       ('video_pixelate', '录屏或分享时隐藏原片细节'),
+                       ('video_hidden', '只保留 3D 视口，不显示原片'),
+                       ('bone_overlay', '在模型上显示导出用的骨架'),
+                       ('mano_overlay', '显示 MANO 手部网格'),
+                       ('face_overlay', '显示面部关键点'),
+                       ('follow_actor', '播放时相机跟随人物'),
+                       ('rife_interpolation', '低于 30 fps 的素材先补帧再重建'),
+                       ('fast_sam', '加速图像处理，动作与接触点可能有细微差异'),
+                       ('flow_batch4', '按显存自动挑选批大小，通常更快'),
+                       ('flow_gpu_crop', '在 GPU 上准备手部裁切，速度略快'),
+                       ('flow_hand_stride4', '每 4 帧推断手部，中间帧用插值补齐'),
+                       ('flow_hamer', '精修手指，生成耗时与显存都会增加'),
+                       ('flow_vggt_opt', '用 VGGT 优化相机估计，需要更多显存'),
+                       ('flowhmr_background', '进一步精修相机旋转'),
+                       ('motion_correction', '稳定落脚，减轻脚滑')):
+        widget = getattr(w, name, None)
+        if widget is not None:
+            switch_targets.append((widget, hint))
+    for widget, hint in switch_targets:
+        widget.setObjectName('switchCheck')
+        parent = widget.parentWidget()
+        if parent is None or parent.layout() is None:
+            continue
+        layout = parent.layout()
+        caption_text = widget.text()
+        widget.setText('')
+        row = QWidget()
+        row.setObjectName('settingRow')
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(ui_px(8))
+        caption = QLabel(caption_text)
+        caption.setObjectName('settingLabel')
+        line.addWidget(caption, 1)
+        layout.replaceWidget(widget, row)
+        line.addWidget(widget, 0)
+        label = QLabel(hint)
+        label.setObjectName('settingHelp')
+        label.setWordWrap(True)
+        layout.insertWidget(layout.indexOf(row) + 1, label)
+
     main.insertWidget(0, w.library)
     main.addWidget(sidebar)
     main.setSizes([330, 1120, 340])
