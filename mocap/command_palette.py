@@ -1,8 +1,26 @@
 """Ctrl+K command palette: fuzzy-filtered list of workspace commands."""
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QDialog, QLineEdit, QListWidget, QListWidgetItem,
-                               QVBoxLayout, QLabel, QFrame, QSizePolicy)
+from PySide6.QtGui import QIcon, QColor
+from PySide6.QtWidgets import (QDialog, QLineEdit, QListWidget, QListWidgetItem, QHBoxLayout,
+                               QVBoxLayout, QLabel, QFrame, QSizePolicy, QWidget,
+                               QGraphicsDropShadowEffect)
+
+
+class _PaletteRow(QWidget):
+    """One row: command name on the left, shortcut in mono on the right."""
+
+    def __init__(self, title, shortcut):
+        super().__init__()
+        self.setObjectName("paletteRow")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 7, 12, 7)
+        row.setSpacing(12)
+        self.name = QLabel(title)
+        self.name.setObjectName("paletteName")
+        row.addWidget(self.name, 1)
+        self.key = QLabel(shortcut or '')
+        self.key.setObjectName("paletteKey")
+        row.addWidget(self.key, 0)
 
 
 class CommandPalette(QDialog):
@@ -34,15 +52,21 @@ class CommandPalette(QDialog):
         self.list.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.list.itemActivated.connect(lambda _item: self._accept_current())
         layout.addWidget(self.list)
-        self.resize(QSize(520, 380))
+        self.resize(QSize(560, 400))
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(40)
+        shadow.setOffset(0, 16)
+        shadow.setColor(QColor(0, 0, 0, 140))
+        self.setGraphicsEffect(shadow)
         self._populate(entries)
 
     def _populate(self, entries):
         self.list.clear()
         for title, shortcut, callback in entries:
-            text = title if not shortcut else f"{title}    {shortcut}"
+            text = f"{title}    {shortcut}" if shortcut else title
             item = QListWidgetItem(text)
             item.setData(Qt.UserRole, callback)
+            item.setSizeHint(QSize(0, 30))
             self.list.addItem(item)
         if self.list.count():
             self.list.setCurrentRow(0)

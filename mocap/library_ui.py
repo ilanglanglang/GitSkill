@@ -6,10 +6,10 @@ thumbnail tile. No borders between rows; selection is a single accent bar.
 """
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSize, Signal
-from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor
+from PySide6.QtCore import Qt, QSize, QPoint, Signal
+from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QImage
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QLineEdit,
-    QListWidget, QListWidgetItem, QVBoxLayout, QHBoxLayout, QSizePolicy)
+    QListWidget, QListWidgetItem, QVBoxLayout, QHBoxLayout, QSizePolicy, QMenu)
 
 from .paths import ROOT
 from .theme import ui_px
@@ -27,10 +27,46 @@ def _thumb_tile(size=QSize(72, 40)):
     return pixmap
 
 
+def _poster(path, size):
+    """First frame of the clip as a 72x40 tile; falls back to the film tile."""
+    try:
+        import cv2
+        capture = cv2.VideoCapture(str(path))
+        ok, frame = capture.read()
+        capture.release()
+        if ok and frame is not None:
+            frame = cv2.resize(frame, (size.width(), size.height()))
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            image = QImage(rgb.data, size.width(), size.height(), 3 * size.width(),
+                           QImage.Format_RGB888).copy()
+            return QPixmap.fromImage(image)
+    except Exception:
+        pass
+    return _thumb_tile(size)
+
+
+class SectionLabel(QWidget):
+    """Group header: small chevron + uppercase label, 28px tall like the design."""
+
+    def __init__(self, text, parent=None):
+        super().__init__(parent)
+        self.setObjectName('sectionRow')
+        self.setFixedHeight(ui_px(28))
+        row = QHBoxLayout(self)
+        row.setContentsMargins(ui_px(16), 0, ui_px(16), 0)
+        row.setSpacing(ui_px(6))
+        chevron = QLabel()
+        chevron.setPixmap(QIcon(str(ROOT / 'assets/icons/chevron.svg')).pixmap(ui_px(12), ui_px(12)))
+        row.addWidget(chevron)
+        self.label = QLabel(text)
+        self.label.setObjectName('sectionTitle')
+        row.addWidget(self.label, 1)
+
+
 class LibraryRow(QWidget):
     """One two-line library row: thumbnail, name, meta."""
 
-    def __init__(self, title, meta='', parent=None):
+    def __init__(self, title, meta='', parent=None, poster=None):
         super().__init__(parent)
         self.setObjectName('libraryRow')
         layout = QHBoxLayout(self)
@@ -39,7 +75,7 @@ class LibraryRow(QWidget):
         self.thumb = QLabel()
         self.thumb.setObjectName('libraryThumb')
         self.thumb.setFixedSize(ui_px(72), ui_px(40))
-        self.thumb.setPixmap(_thumb_tile(QSize(ui_px(72), ui_px(40))))
+        self.thumb.setPixmap(poster or _thumb_tile(QSize(ui_px(72), ui_px(40))))
         self.thumb.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.thumb)
         text = QVBoxLayout()
@@ -67,6 +103,16 @@ class LibraryList(QListWidget):
         self.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.itemActivated.connect(self._activated)
+        self.currentRowChanged.connect(self._sync_selection)
+
+    def _sync_selection(self, _row=0):
+        """Selected row shows the design's single 2px accent bar."""
+        for index in range(self.count()):
+            widget = self.itemWidget(self.item(index))
+            if widget is not None:
+                widget.setProperty('selected', index == self.currentRow())
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
 
     def _activated(self, item):
         path = item.data(Qt.UserRole)
@@ -79,10 +125,11 @@ class LibraryList(QListWidget):
             item = QListWidgetItem(self)
             item.setData(Qt.UserRole, str(path))
             item.setToolTip(str(path))
-            widget = LibraryRow(title, meta)
+            widget = LibraryRow(title, meta, poster=_poster(path, QSize(ui_px(72), ui_px(40))))
             item.setSizeHint(widget.sizeHint())
             self.setItemWidget(item, widget)
         self.setFixedHeight(min(ui_px(300), max(ui_px(56), len(rows) * ui_px(54) + ui_px(8))))
+        self._sync_selection()
 
 
 class LibraryPanel(QFrame):
@@ -90,6 +137,11 @@ class LibraryPanel(QFrame):
 
     openPath = Signal(object)
     linkSubmitted = Signal(str)
+    importRequested = Signal()
+    linkRequested = Signal()
+    projectRequested = Signal()
+    revealRequested = Signal()
+    refreshRequested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -102,29 +154,25 @@ class LibraryPanel(QFrame):
 
         tabs = QWidget()
         tabs.setObjectName('libraryTabs')
+        tabs.setFixedHeight(ui_px(36))
         tab_bar = QHBoxLayout(tabs)
-        tab_bar.setContentsMargins(ui_px(10), ui_px(2), ui_px(10), 0)
+        tab_bar.setContentsMargins(ui_px(10), 0, ui_px(10), 0)
         tab_bar.setSpacing(ui_px(14))
         self.material_tab = self._tab('素材', True)
         self.project_tab = self._tab('项目', False)
-        self.material_tab.clicked.connect(lambda: self.set_page('materials'))
-        self.project_tab.clicked.connect(lambda: self.set_page('projects'))
+        self.material_tab.clicked.connect(self._clicked_material)
+        self.project_tab.clicked.connect(self._clicked_project)
         tab_bar.addWidget(self.material_tab)
         tab_bar.addWidget(self.project_tab)
-        tab_bar.addStretch(1)
-        panel.addWidget(tabs)
-
-        search_row = QWidget()
-        search_layout = QHBoxLayout(search_row)
-        search_layout.setContentsMargins(ui_px(10), ui_px(6), ui_px(10), 0)
-        search_layout.setSpacing(ui_px(6))
+        tab_bar.addSpacing(ui_px(6))
         self.search = QLineEdit()
         self.search.setObjectName('librarySearch')
         self.search.setPlaceholderText('搜索媒体…')
         self.search.setClearButtonEnabled(True)
+        self.search.setFixedHeight(ui_px(26))
         self.search.textChanged.connect(self._filter)
-        search_layout.addWidget(self.search)
-        panel.addWidget(search_row)
+        tab_bar.addWidget(self.search, 1)
+        panel.addWidget(tabs)
 
         link_row = QWidget()
         link_layout = QHBoxLayout(link_row)
@@ -141,15 +189,13 @@ class LibraryPanel(QFrame):
         link_layout.addWidget(self.fetch)
         panel.addWidget(link_row)
 
-        self.sources_label = QLabel('源视频')
-        self.sources_label.setObjectName('sectionTitle')
+        self.sources_label = SectionLabel('源视频')
         panel.addWidget(self.sources_label)
         self.sources = LibraryList()
         self.sources.pathActivated.connect(self.openPath)
         panel.addWidget(self.sources)
 
-        self.exports_label = QLabel('导出片段')
-        self.exports_label.setObjectName('sectionTitle')
+        self.exports_label = SectionLabel('导出片段')
         panel.addWidget(self.exports_label)
         self.exports = LibraryList()
         self.exports.pathActivated.connect(self.openPath)
@@ -174,6 +220,44 @@ class LibraryPanel(QFrame):
         button.setChecked(active)
         button.setAutoExclusive(True)
         return button
+
+    def _material_menu(self):
+        """二级菜单：素材页的导入、链接、定位、刷新。"""
+        menu = QMenu(self)
+        menu.setObjectName('libraryMenu')
+        for label, shortcut, signal in (
+                ('导入视频…', 'Ctrl+O', self.importRequested),
+                ('粘贴链接导入…', 'Ctrl+L', self.linkRequested),
+                (None, None, None),
+                ('在资源管理器中显示', '', self.revealRequested),
+                ('刷新素材库', 'F5', self.refreshRequested)):
+            if label is None:
+                menu.addSeparator()
+                continue
+            action = menu.addAction(label)
+            if shortcut:
+                action.setShortcut(shortcut)
+            action.triggered.connect(signal.emit)
+        return menu
+
+    def _project_menu(self):
+        menu = QMenu(self)
+        menu.setObjectName('libraryMenu')
+        for label, signal in (('打开项目…', self.projectRequested),
+                              ('刷新项目列表', self.refreshRequested)):
+            menu.addAction(label).triggered.connect(signal.emit)
+        return menu
+
+    def _show_tab_menu(self, button, menu):
+        menu.popup(button.mapToGlobal(QPoint(0, button.height() + ui_px(2))))
+
+    def _clicked_material(self):
+        self.set_page('materials')
+        self._show_tab_menu(self.material_tab, self._material_menu())
+
+    def _clicked_project(self):
+        self.set_page('projects')
+        self._show_tab_menu(self.project_tab, self._project_menu())
 
     def set_page(self, page):
         materials = page == 'materials'

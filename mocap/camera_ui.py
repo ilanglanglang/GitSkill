@@ -127,7 +127,7 @@ class CameraTools:
         w.video_view.frame_presented.connect(self.canvas.mirror)
         w.video_view.projected_overlay=self.paint_video_overlay
     def add_adjustment(self, model, layout):
-        button=QPushButton('Adjust Camera')
+        button=QPushButton('调整相机')
         button.setToolTip('Align the saved camera and body with the world floor. Applies to every person in a shared scene.')
         button.clicked.connect(self.start_edit)
         layout.addWidget(button)

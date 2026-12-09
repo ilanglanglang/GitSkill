@@ -41,10 +41,10 @@ class TimelineSlider(FootLockEditor,QSlider):
 
     def refresh_appearance(self):
         metrics=self.fontMetrics()
-        self.LEFT=max(ui_px(95),metrics.horizontalAdvance('R thigh / seat')+ui_px(16),
+        self.LEFT=max(ui_px(120),metrics.horizontalAdvance('R thigh / seat')+ui_px(16),
                       metrics.horizontalAdvance(BODY_SUMMARY_LABEL)+ui_px(34))
         self.RIGHT= max(ui_px(14), self.contact_scroll.style().pixelMetric(QStyle.PM_ScrollBarExtent))
-        self.TRACK_TOP, self.TRACK_HEIGHT = ui_px(26), ui_px(34)
+        self.TRACK_TOP, self.TRACK_HEIGHT = ui_px(26), ui_px(40)
         self.RULER_HEIGHT = ui_px(24)
         self._cache_key = None
         self._layout_contacts()
@@ -57,6 +57,24 @@ class TimelineSlider(FootLockEditor,QSlider):
     def frame_all(self, *_):
         self.view_start = float(self.minimum())
         self.view_span = None
+        self.update()
+
+    def total_span(self):
+        return max(1, self.maximum() - self.minimum())
+
+    def zoom_percent(self):
+        return int(round(self.total_span() / max(1e-6, self.span()) * 100))
+
+    def set_zoom_percent(self, percent, anchor=None):
+        """Zoom the visible window around the playhead; 100% fits the clip."""
+        percent = max(20, min(2000, int(percent)))
+        total = self.total_span()
+        span = total * 100.0 / percent
+        span = max(4.0, min(total, span))
+        center = self.value() if anchor is None else anchor
+        self.view_span = None if span >= total else span
+        visible = self.span()
+        self.view_start = max(self.minimum(), min(max(self.minimum(), self.maximum() - visible), center - visible / 2))
         self.update()
 
     def set_media(self, fps, has_motion=None):
@@ -252,13 +270,13 @@ class TimelineSlider(FootLockEditor,QSlider):
             step = next((v * power for v in (1, 2, 5, 10) if v * power >= target), power * 10)
             first = math.ceil((self.view_start + 1) / step) * step - 1
             row_height = self.TRACK_HEIGHT
-            rows = ((0, "视频", "#6289ad"), (1, "骨骼", (self.person_color or "#6aa186") if self.has_motion else "#303030"))
+            rows = ((0, "视频", "#343439"), (1, "骨骼", "#2b2b30"))
             # Rows keep an editor-like height; extra panel space is available
             # below them for future channels rather than stretching controls.
             for row, label, color in rows:
                 y = self.TRACK_TOP + row * row_height
                 tint = QColor(color)
-                tint.setAlpha(80)
+                tint.setAlpha(255)
                 left, right = self.clip_edges() if row == 0 else (self.LEFT, self.width() - self.RIGHT)
                 left, right = max(self.LEFT, left), min(self.width() - self.RIGHT, right)
                 p.fillRect(QRectF(left, y + 2, max(0, right - left), row_height - 5), tint)
@@ -280,10 +298,19 @@ class TimelineSlider(FootLockEditor,QSlider):
             p.restore()
             p.setPen(QColor(theme_color("#999999")))
             p.drawText(ui_px(9), ui_px(17), "帧")
-            for frame in range(first,math.ceil(self.view_start+self.span())+1,step):
+            has_media = self.maximum() > 0
+            text_step = step if step >= self.fps else max(1, math.ceil(self.fps))
+            for frame in range(first,math.ceil(self.view_start+self.span())+1,text_step):
+                if not has_media:
+                    break
                 x = self.frame_x(frame)
+                if x - ui_px(35) < self.LEFT + ui_px(4):
+                    continue
                 p.setPen(QColor(theme_color("#b3b3b3")))
-                p.drawText(QRectF(x-ui_px(35), ui_px(2), ui_px(70), ui_px(20)),Qt.AlignCenter,str(frame+1))
+                seconds = frame / max(1.0, self.fps)
+                hours, minutes, secs = int(seconds // 3600), int(seconds % 3600 // 60), int(seconds % 60)
+                text = f"{hours:02d}:{minutes:02d}:{secs:02d}" if self.span() / max(1.0, self.fps) > 600 else f"{minutes:02d}:{secs:02d}"
+                p.drawText(QRectF(x-ui_px(35), ui_px(2), ui_px(70), ui_px(20)),Qt.AlignCenter,text)
             for row,label,color in rows:
                 y = self.TRACK_TOP + row * row_height
                 p.setPen(QColor(theme_color("#aaaaaa")))

@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QSize, QTimer, QEvent
 from PySide6.QtGui import QIcon, QShortcut, QKeySequence
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QComboBox, QCheckBox,
     QVBoxLayout, QHBoxLayout, QGroupBox, QSplitter, QTabWidget,
-    QSpinBox, QDoubleSpinBox, QProgressBar, QTextEdit, QMessageBox, QSizePolicy, QStackedWidget, QApplication, QDialog, QStyle, QMenu)
+    QSpinBox, QDoubleSpinBox, QProgressBar, QTextEdit, QMessageBox, QSizePolicy, QStackedWidget, QApplication, QDialog, QStyle, QMenu, QSlider)
 from .viewer import VideoView, MotionView
 from .timeline import TimelineSlider
 from .motion_tools import MOTION_TOOLS
@@ -142,6 +142,19 @@ def show_appearance_settings(window):
                     max(area.top(), min(frame.top(), area.bottom() - frame.height() + 1)))
 
 
+class AccSection(QFrame):
+    """Collapsible settings section: 28px chevron header plus an indented body."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.caption = None
+
+    def setTitle(self, text):
+        if self.caption is not None:
+            self.caption.setText(text)
+        self.setAccessibleName(text)
+
+
 def build_workspace(w):
     def button(text, callback, parent_layout):
         control = QPushButton(text)
@@ -150,12 +163,47 @@ def build_workspace(w):
         return control
 
     def group(title, parent_layout):
-        control = QGroupBox(title)
-        control.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Maximum)
-        box = QVBoxLayout(control)
-        box.setSpacing(7)
+        """Collapsible section matching the design's acc-head / acc-body."""
+        frame = AccSection()
+        frame.setObjectName("accGroup")
+        frame.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        outer = QVBoxLayout(frame)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        head = QWidget()
+        head.setObjectName("accHead")
+        head.setFixedHeight(ui_px(28))
+        head.setCursor(Qt.PointingHandCursor)
+        head_row = QHBoxLayout(head)
+        head_row.setContentsMargins(0, 0, 0, 0)
+        head_row.setSpacing(ui_px(6))
+        chevron = QLabel()
+        chevron.setObjectName("accChevron")
+        chevron.setFixedSize(ui_px(12), ui_px(12))
+        down = QIcon(str(ROOT / "assets/icons/chevron.svg")).pixmap(ui_px(12), ui_px(12))
+        right = QIcon(str(ROOT / "assets/icons/chevron-right.svg")).pixmap(ui_px(12), ui_px(12))
+        chevron.setPixmap(down)
+        caption = QLabel(title.upper() if title.isascii() else title)
+        caption.setObjectName("accTitle")
+        frame.caption = caption
+        head_row.addWidget(chevron)
+        head_row.addWidget(caption)
+        head_row.addStretch(1)
+        outer.addWidget(head)
+        body = QWidget()
+        body.setObjectName("accBody")
+        box = QVBoxLayout(body)
+        box.setContentsMargins(ui_px(18), ui_px(4), 0, ui_px(4))
+        box.setSpacing(ui_px(8))
         box.setAlignment(Qt.AlignTop)
-        parent_layout.addWidget(control)
+        outer.addWidget(body)
+        parent_layout.addWidget(frame)
+
+        def toggle(_event=None):
+            visible = not body.isVisible()
+            body.setVisible(visible)
+            chevron.setPixmap(down if visible else right)
+        head.mousePressEvent = toggle
         return box
 
     def editor(title, widget):
@@ -218,9 +266,8 @@ def build_workspace(w):
     w.undo_button.setEnabled(False)
     w.redo_button = header_button("redo", tooltip_text("重做接触点编辑 (Ctrl+Shift+Z)"), w.redo_contact_edit)
     w.redo_button.setEnabled(False)
-    w.link_button = header_button("link", tooltip_text("从链接导入：粘贴 B 站 / 抖音 / YouTube 视频链接"),
-                                  w.import_from_link)
-    w.search_button = header_button("search", tooltip_text("搜索命令与素材 (Ctrl+K)"), w.show_command_palette)
+    w.import_button = header_button("import", tooltip_text("导入视频文件 (Ctrl+O)"), w.choose_video)
+    w.folder_button = header_button("folder", tooltip_text("打开项目文件夹"), w.open_folder)
     top_bar.addStretch(1)
     w.layout_button = header_button("layout", tooltip_text("视图布局：仅 2D / 仅 3D / 双联"), None)
     w.layout_button.setMenu(QMenu(w.layout_button))
@@ -236,6 +283,11 @@ def build_workspace(w):
     w.library = LibraryPanel()
     w.library.linkSubmitted.connect(lambda url: w.import_from_link(url))
     w.library.openPath.connect(w.open_library_path)
+    w.library.importRequested.connect(w.choose_video)
+    w.library.projectRequested.connect(w.choose_project)
+    w.library.linkRequested.connect(lambda: (w.library.set_page('materials'), w.library.link.setFocus()))
+    w.library.revealRequested.connect(w.open_folder)
+    w.library.refreshRequested.connect(lambda: w.refresh_library())
     editors = QSplitter(Qt.Horizontal)
     # Allow the video and 3D editors to yield height to the expanded timeline.
     editors.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
@@ -327,18 +379,18 @@ def build_workspace(w):
     w.viewport_fps_label.hide()
     motion_header.insertWidget(1, w.viewport_fps_label, 1)
     motion_header.setStretch(2, 0)
-    w.bone_overlay=QCheckBox('Bone Overlay')
+    w.bone_overlay=QCheckBox('骨架叠加')
     w.bone_overlay.setChecked(True)
     w.bone_overlay.setToolTip(tooltip_text('Show the skeleton used for FBX export over the motion mesh. Display only.'))
     w.bone_overlay.toggled.connect(w.render_changed)
     motion_header.addWidget(w.bone_overlay)
-    w.mano_overlay=QCheckBox('MANO Mesh')
+    w.mano_overlay=QCheckBox('MANO 手部网格')
     w.mano_overlay.setChecked(True)
     w.mano_overlay.setToolTip(tooltip_text('Show MANO hand meshes driven by the tracked hand bones.'))
     w.mano_overlay.toggled.connect(w.motion_view.set_mano_visible)
     w.mano_overlay.hide()
     motion_header.addWidget(w.mano_overlay)
-    w.face_overlay=QCheckBox('Face Overlay')
+    w.face_overlay=QCheckBox('面部叠加')
     w.face_overlay.setChecked(w.motion_view.show_faces)
     w.face_overlay.setToolTip(tooltip_text('Show tracked facial landmarks on the motion mesh. Display only.'))
     w.face_overlay.toggled.connect(w.render_changed)
@@ -378,7 +430,7 @@ def build_workspace(w):
             w.motion_view.update()
         check.toggled.connect(toggle)
         viewport_footer.addWidget(check)
-    w.follow_actor = QCheckBox("Follow Actor")
+    w.follow_actor = QCheckBox('跟随角色')
     w.follow_actor.setToolTip(tooltip_text('Move the viewing camera with the person during playback. Does not change the animation.'))
     w.follow_actor.setChecked(True)
     w.follow_actor.toggled.connect(w.motion_view.set_follow)
@@ -471,6 +523,37 @@ def build_workspace(w):
     w.timeline_help_button.clicked.connect(w.timeline_help_dialog.open)
     timeline_header.insertWidget(1, w.timeline_help_button)
     timeline_header.addStretch()
+    zoom_box = QWidget()
+    zoom_row = QHBoxLayout(zoom_box)
+    zoom_row.setContentsMargins(0, 0, ui_px(8), 0)
+    zoom_row.setSpacing(ui_px(6))
+    w.zoom_slider = QSlider(Qt.Horizontal)
+    w.zoom_slider.setObjectName("zoomSlider")
+    w.zoom_slider.setRange(20, 800)
+    w.zoom_slider.setValue(100)
+    w.zoom_slider.setFixedWidth(ui_px(96))
+    w.zoom_slider.setToolTip('缩放时间线。100% 为整段素材。')
+    w.zoom_label = QLabel("100%")
+    w.zoom_label.setObjectName("zoomPct")
+    w.zoom_label.setFixedWidth(ui_px(42))
+    w.zoom_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+    def apply_zoom(value):
+        w.zoom_label.setText(f"{value}%")
+        w.slider.set_zoom_percent(value)
+
+    w.zoom_slider.valueChanged.connect(apply_zoom)
+    w.zoom_reset = QPushButton('')
+    w.zoom_reset.setObjectName('transport')
+    w.zoom_reset.setIcon(QIcon(str(ROOT / 'assets/icons/fullscreen.svg')))
+    w.zoom_reset.setIconSize(QSize(ui_px(13), ui_px(13)))
+    w.zoom_reset.setFixedSize(ui_px(24), ui_px(24))
+    w.zoom_reset.setToolTip('适配整段素材')
+    w.zoom_reset.clicked.connect(lambda: w.zoom_slider.setValue(100))
+    zoom_row.addWidget(w.zoom_reset)
+    zoom_row.addWidget(w.zoom_slider)
+    zoom_row.addWidget(w.zoom_label)
+    timeline_header.addWidget(zoom_box)
     bar = w.transport_bar
     bar.setContentsMargins(ui_px(16), 0, ui_px(16), 0)
     bar.setSpacing(0)
@@ -512,20 +595,23 @@ def build_workspace(w):
 
     w.time_label = QLabel("00:00:00:00")
     w.time_label.setObjectName("timecode")
-    w.time_label.setToolTip('当前播放时间 / 素材时长。')
+    w.time_label.setToolTip('当前播放时间；鼠标悬停可看秒数。')
     bar.addWidget(w.time_label)
+    w.frame_number = QSpinBox()
+    w.frame_number.setObjectName("frameNumber")
+    w.frame_number.setRange(1, 1)
+    w.frame_number.setFixedWidth(ui_px(58))
+    w.frame_number.setButtonSymbols(QSpinBox.NoButtons)
+    w.frame_number.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    w.frame_number.setToolTip(tooltip_text("Enter a frame number to jump to it. The first frame is 1."))
+    w.frame_number.valueChanged.connect(lambda value: w.slider.setValue(value - 1))
+    bar.addSpacing(ui_px(10))
+    bar.addWidget(w.frame_number)
     w.frame_total = QLabel("/ 0")
     w.frame_total.setObjectName("frameTotal")
     w.frame_total.setToolTip('当前帧 / 总帧数。')
-    bar.addSpacing(ui_px(10))
+    bar.addSpacing(ui_px(4))
     bar.addWidget(w.frame_total)
-    w.frame_number = QSpinBox()
-    w.frame_number.setRange(1, 1)
-    w.frame_number.setFixedWidth(ui_px(58))
-    w.frame_number.setToolTip(tooltip_text("Enter a frame number to jump to it. The first frame is 1."))
-    w.frame_number.valueChanged.connect(lambda value: w.slider.setValue(value - 1))
-    bar.addSpacing(ui_px(6))
-    bar.addWidget(w.frame_number)
 
     bar.addStretch(1)
     w.loop_playback = QPushButton("")
@@ -637,7 +723,7 @@ def build_workspace(w):
     content=QWidget();content_layout=QVBoxLayout(content)
     content_layout.setContentsMargins(4,4,4,8)
     content_layout.setSpacing(10)
-    selector = group("AI Motion Model", content_layout)
+    selector = group("AI 动作模型", content_layout)
     w.model_choice = QComboBox()
     w.model_choice.setToolTip(tooltip_text('Choose the AI model used to create motion. Open Model Guide for a comparison.'))
     for tool in MOTION_TOOLS.values():
@@ -697,16 +783,16 @@ def build_workspace(w):
     flow_settings.setContentsMargins(0, 0, 0, 0)
     flow_settings.setSpacing(10)
     flow_settings.setAlignment(Qt.AlignTop)
-    flow_camera = group('FlowHMR Settings', flow_settings)
+    flow_camera = group('FlowHMR 设置', flow_settings)
     w.fast_sam = QCheckBox('Fast SAM')
     w.fast_sam.setChecked(True)
     w.fast_sam.setToolTip(tooltip_text('Speed up image processing with the same model files. Small differences in motion and automatic contacts are possible. Applies next time you run Reconstruct 3D.'))
     flow_camera.addWidget(w.fast_sam)
-    acceleration=group('Fast SAM Acceleration',flow_camera)
-    w.flow_acceleration=acceleration.parentWidget()
-    w.flow_batch4=QCheckBox('Adaptive Batching')
-    w.flow_gpu_crop=QCheckBox('GPU Hand Crops')
-    w.flow_hand_stride4=QCheckBox('4-Frame Hand Sampling')
+    acceleration=group('Fast SAM 加速',flow_camera)
+    w.flow_acceleration=acceleration.parentWidget().parentWidget()
+    w.flow_batch4=QCheckBox('自适应批处理')
+    w.flow_gpu_crop=QCheckBox('GPU 手部裁切')
+    w.flow_hand_stride4=QCheckBox('4 帧手部采样')
     w.flow_hand_stride4.setToolTip(tooltip_text('Infer hands every 4 frames and interpolate the hand features between them. Faster and uses less VRAM, but finger accuracy may decrease. Body/wrist motion and automatic contact timing can also change. Tests: 41-49% less SAM feature time and allocated VRAM 5.43 to 4.21 GiB at batch 16. Off infers hands every frame. Applies on Reconstruct 3D.'))
     w.flow_batch4.setToolTip(tooltip_text('Automatic selects 1-16 frames from available VRAM/RAM and image size. Tests of 4 to 16 frames reduced warm SAM feature time by 16-23%, with allocated VRAM about 3.84 to 5.43 GiB. Low Memory and this option off use one frame. Small numerical motion differences are possible. Applies on Reconstruct 3D; whole-job gains vary.'))
     w.flow_gpu_crop.setToolTip(tooltip_text('Prepare hand crops on the GPU. Short tests: about 10-15% faster SAM features, with little extra VRAM beyond the selected batch size. Different image interpolation can change motion (about 1 mm at the 95th percentile; up to 5 mm in these tests). Model precision stays unchanged. Applies on Reconstruct 3D; results vary.'))
@@ -715,17 +801,27 @@ def build_workspace(w):
         acceleration.addWidget(check)
         check.toggled.connect(lambda _: w.update_readiness())
     w.fast_sam.toggled.connect(lambda _: w.update_readiness())
-    w.flow_hamer=QCheckBox('HaMeR Finger Refinement')
+    w.flow_hamer=QCheckBox('HaMeR 手指精修')
     w.flow_hamer.setToolTip(tooltip_text('Use HaMeR for more accurate finger tracking with every-frame hand inference and ExMR crop/rotation smoothing. Accuracy varies; jitter can remain. Slower and uses additional VRAM. Keeps FlowHMR body, wrists and movement. Requires HaMeR and MANO files. Automatically enables Fast SAM and 4-Frame Hand Sampling. Applies on Reconstruct 3D.'))
     flow_camera.addWidget(w.flow_hamer)
     w.flow_hamer.toggled.connect(lambda _: w.update_readiness())
-    flow_camera.addWidget(QLabel('相机 / 采样'))
+    camera_row = QWidget()
+    camera_line = QHBoxLayout(camera_row)
+    camera_line.setContentsMargins(0, 0, 0, 0)
+    camera_line.setSpacing(ui_px(8))
+    camera_label = QLabel('相机采样')
+    camera_label.setObjectName('fieldLabel')
+    camera_line.addWidget(camera_label)
+    camera_line.addStretch(1)
     w.flow_sampling = QComboBox()
     for label, interval in [('移动 / 未知 - 自动', 0), ('静态相机', -1), ('逐帧', 1), ('每 2 帧', 2), ('每 5 帧', 5), ('每 10 帧', 10), ('每 30 帧', 30)]:
         w.flow_sampling.addItem(label, interval)
     w.flow_sampling.setToolTip(tooltip_text('Choose Static Camera only if the camera stays still without zooming. Otherwise start with Moving / Unknown - Auto. Frame intervals control camera analysis only; shorter intervals use more memory. Applies on Reconstruct 3D.'))
     w.flow_sampling.currentIndexChanged.connect(lambda _: w.update_readiness())
-    flow_camera.addWidget(w.flow_sampling)
+    w.flow_sampling.setFixedHeight(ui_px(28))
+    w.flow_sampling.setMinimumWidth(ui_px(140))
+    camera_line.addWidget(w.flow_sampling)
+    flow_camera.addWidget(camera_row)
     w.camera_tools.add_adjustment('flowhmr',flow_camera)
     from .vggt_camera_opt import DEFAULT_ENABLED, HELP, LABEL
     w.flow_vggt_opt = QCheckBox(LABEL)
@@ -733,7 +829,7 @@ def build_workspace(w):
     w.flow_vggt_opt.setToolTip(tooltip_text(HELP))
     flow_camera.addWidget(w.flow_vggt_opt)
     from .camera_ui import BACKGROUND_HELP
-    w.flowhmr_background=QCheckBox('Refine Camera Rotation')
+    w.flowhmr_background=QCheckBox('精修相机旋转')
     w.flowhmr_background.setChecked(False);w.flowhmr_background.setToolTip(tooltip_text(BACKGROUND_HELP))
     w.flowhmr_background.toggled.connect(w.camera_tools.background_changed)
     flow_camera.addWidget(w.flowhmr_background)
@@ -758,7 +854,7 @@ def build_workspace(w):
     exmr.addWidget(w.exmr_camera)
     w.camera_tools.add_adjustment('exmr',exmr)
     from .camera_ui import BACKGROUND_HELP
-    w.exmr_background=QCheckBox('Refine Camera Rotation')
+    w.exmr_background=QCheckBox('精修相机旋转')
     w.exmr_background.setChecked(False);w.exmr_background.setToolTip(tooltip_text(BACKGROUND_HELP))
     w.exmr_background.toggled.connect(w.camera_tools.background_changed)
     exmr.addWidget(w.exmr_background)
@@ -777,7 +873,7 @@ def build_workspace(w):
     settings.setSpacing(10)
     settings.setAlignment(Qt.AlignTop)
     correction=group('Motion Correction',settings)
-    w.correction_group=correction.parentWidget()
+    w.correction_group=correction.parentWidget().parentWidget()
     w.motion_correction=QCheckBox('Enable Correction')
     w.motion_correction.setChecked(True)
     w.motion_correction.setToolTip(tooltip_text('Use contact correction to reduce sliding. Off shows the uncorrected result. Click Apply Correction after changing settings or contact timings.'))
@@ -898,7 +994,7 @@ def build_workspace(w):
     resource_description=TooltipHelp('',w.compute_mode)
     resource_description.setObjectName('muted');resource_description.setWordWrap(True);processing.addWidget(resource_description)
     setup = group("GVHMR Models", settings)
-    w.models_group=setup.parentWidget()
+    w.models_group=setup.parentWidget().parentWidget()
     w.readiness = WrappedLabel()
     w.readiness.setWordWrap(True)
     w.readiness.setObjectName("muted")
@@ -998,13 +1094,43 @@ def build_workspace(w):
     w.model_choice.currentIndexChanged.connect(w.remember_model_pick)
 
     # Media tab: clip privacy and overlay switches, grouped as one quiet block.
+    def field_row(label, widget, layout, indent=False):
+        row = QWidget()
+        row.setMinimumHeight(ui_px(28))
+        line = QHBoxLayout(row)
+        line.setContentsMargins(ui_px(18) if indent else 0, ui_px(2), 0, ui_px(2))
+        line.setSpacing(ui_px(8))
+        caption = QLabel(label)
+        caption.setObjectName('fieldLabel')
+        line.addWidget(caption)
+        line.addStretch(1)
+        line.addWidget(widget)
+        layout.addWidget(row)
+        return row
+
+    def check_row(widget, layout, indent=False):
+        widget.setMinimumHeight(ui_px(28))
+        if indent:
+            holder = QWidget()
+            line = QHBoxLayout(holder)
+            line.setContentsMargins(ui_px(18), 0, 0, 0)
+            line.addWidget(widget)
+            layout.addWidget(holder)
+        else:
+            layout.addWidget(widget)
+
     media_note = QLabel("画面")
     media_note.setObjectName("inspectorSection")
     media_layout.addWidget(media_note)
-    for widget in (w.video_overlay, w.video_pixelate, w.video_block_size, w.video_hidden):
-        widget.setParent(media_page)
-        media_layout.addWidget(widget)
-    media_layout.addSpacing(6)
+    check_row(w.video_overlay, media_layout)
+    check_row(w.video_pixelate, media_layout)
+    w.video_block_size.setFixedHeight(ui_px(28))
+    w.video_block_size.setFixedWidth(ui_px(84))
+    w.video_block_size.setButtonSymbols(QSpinBox.NoButtons)
+    w.video_block_size.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    field_row('像素尺寸', w.video_block_size, media_layout, indent=True)
+    check_row(w.video_hidden, media_layout)
+    media_layout.addSpacing(ui_px(8))
     media_privacy = QLabel("预览叠加与隐私处理只影响显示，不改变重建与导出。")
     media_privacy.setObjectName("muted")
     media_privacy.setWordWrap(True)
@@ -1022,15 +1148,44 @@ def build_workspace(w):
         track_layout.addWidget(people_panel, 1)
     movie_footer = getattr(w, 'movie_footer', None)
     if movie_footer is not None:
-        track_layout.addWidget(movie_footer)
+        movie_footer.hide()
+    action_row = QWidget()
+    action_line = QHBoxLayout(action_row)
+    action_line.setContentsMargins(0, ui_px(8), 0, 0)
+    action_line.setSpacing(ui_px(8))
+    for action_button in (getattr(w, 'find_person_button', None), getattr(w, 'track_object_button', None)):
+        if action_button is None:
+            continue
+        action_button.setParent(track_page)
+        action_button.setMinimumHeight(ui_px(28))
+        action_line.addWidget(action_button, 1)
+    track_layout.addWidget(action_row)
+    for label, widget in (('人物跟踪器', getattr(w, 'people_tracker', None)),
+                          ('运动帧率', getattr(w, 'motion_fps', None))):
+        if widget is None:
+            continue
+        widget.setParent(track_page)
+        widget.setFixedHeight(ui_px(28))
+        widget.setMinimumWidth(ui_px(120))
+        field_row(label, widget, track_layout)
+    rife = getattr(w, 'rife_interpolation', None)
+    if rife is not None:
+        rife.setParent(track_page)
+        check_row(rife, track_layout)
 
     # Bone tab: skeleton display options.
     bone_note = QLabel("骨架与视口")
     bone_note.setObjectName("inspectorSection")
     bone_layout.addWidget(bone_note)
-    for widget in (w.bone_overlay, w.mano_overlay, w.face_overlay, w.view_choice, w.follow_actor):
+    for widget in (w.bone_overlay, w.mano_overlay, w.face_overlay):
         widget.setParent(bone_page)
-        bone_layout.addWidget(widget)
+        check_row(widget, bone_layout)
+    w.view_choice.setParent(bone_page)
+    w.view_choice.setFixedHeight(ui_px(28))
+    w.view_choice.setMinimumWidth(ui_px(120))
+    field_row('视图方向', w.view_choice, bone_layout)
+    w.follow_actor.setParent(bone_page)
+    check_row(w.follow_actor, bone_layout)
     bone_layout.addStretch(1)
 
     # Export tab: the same three exits as File > Export, one click each.
@@ -1133,6 +1288,13 @@ def build_workspace(w):
         if model:
             stats.append(model)
         w.status_stats.setText('  ·  '.join(stats))
+        if hasattr(w, 'zoom_slider'):
+            pct = w.slider.zoom_percent()
+            if pct != w.zoom_slider.value():
+                w.zoom_slider.blockSignals(True)
+                w.zoom_slider.setValue(pct)
+                w.zoom_slider.blockSignals(False)
+            w.zoom_label.setText(f"{pct}%")
     w.refresh_chips = refresh_chips
     status_timer = QTimer(w)
     status_timer.setInterval(900)

@@ -28,7 +28,10 @@ QDialog#commandPalette { background:@panel@; border:1px solid @border@; }
 QLineEdit#paletteInput { background:@input@; border:0; border-bottom:1px solid @line@; padding:9px 12px; font-size:13px; }
 QListWidget#paletteList { background:@panel@; border:0; padding:4px; outline:0; }
 QListWidget#paletteList::item { padding:6px 10px; border-radius:@radius@px; }
-QListWidget#paletteList::item:selected { background:@accent@; color:@accent_text@; }
+QListWidget#paletteList::item:selected { background:@control@; color:@text@; }
+QWidget#paletteRow { background:transparent; }
+QLabel#paletteName { color:@text@; font-size:11px; }
+QLabel#paletteKey { color:@status@; font-size:10px; font-family:"Cascadia Mono",Consolas,monospace; }
 QFrame#hairline { background:@line@; border:0; }
 /* Left library */
 QFrame#library { background:@panel@; border:0; border-right:1px solid @line@; }
@@ -43,8 +46,10 @@ QPushButton#libraryFetch:hover { background:@control_hover@; }
 QLabel#sectionTitle { color:@muted@; font-size:10px; font-weight:590; letter-spacing:0.4px; min-height:28px; padding:0 16px; }
 QListWidget#libraryList { background:transparent; border:0; outline:0; padding:0 0 6px 0; }
 QListWidget#libraryList::item { border:0; padding:0; margin:0; }
-QListWidget#libraryList::item:selected, QListWidget#libraryList::item:hover { background:@control_hover@; }
+QListWidget#libraryList::item:selected, QListWidget#libraryList::item:hover { background:transparent; }
 QWidget#libraryRow { background:transparent; }
+QWidget#libraryRow[selected="true"] { background:@control@; border-left:2px solid @accent@; }
+QWidget#sectionRow { background:transparent; }
 QLabel#libraryName { color:@text@; font-size:11px; font-weight:510; }
 QLabel#libraryMeta { color:@status@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; }
 QLabel#libraryEmpty { color:@disabled_text@; font-size:11px; padding:18px 20px; }
@@ -68,18 +73,26 @@ QLabel#viewerMeta { color:@muted@; font-size:10px; font-family:Consolas,"Cascadi
 QLabel#statusRight { color:@status@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; padding:3px 8px; }
 QLabel#timecode { color:@strong@; font-family:Consolas,"Cascadia Mono",monospace; font-size:12px; padding:0 4px; }
 QTabWidget#peopleTabs::pane { background:@panel@; border:0; }
-QTabWidget#peopleTabs QTabBar::tab, QTabBar#modelManagerTabs::tab { background:@header@; border:1px solid @line@; padding:5px 12px; color:@status@; }
-QTabWidget#peopleTabs QTabBar::tab:!selected:hover, QTabBar#modelManagerTabs::tab:!selected:hover { background:@control@; color:@text@; }
-QTabWidget#peopleTabs QTabBar::tab:selected, QTabBar#modelManagerTabs::tab:selected { background:@accent@; border-color:@accent_border@; color:@accent_text@; }
-QGroupBox { border:0; margin-top:15px; padding:0; font-size:11px; font-weight:600; color:@muted@; letter-spacing:0.7px; }
+QTabWidget#peopleTabs QTabBar::tab { background:transparent; border:0; border-bottom:2px solid transparent; padding:0 10px; min-height:26px; color:@muted@; }
+QTabWidget#peopleTabs QTabBar::tab:!selected:hover { color:@text@; background:transparent; }
+QTabWidget#peopleTabs QTabBar::tab:selected { background:transparent; border-bottom:2px solid @accent@; color:@text@; }
+QTabBar#modelManagerTabs::tab { background:@header@; border:1px solid @line@; padding:5px 12px; color:@status@; }
+QTabBar#modelManagerTabs::tab:!selected:hover { background:@control@; color:@text@; }
+QTabBar#modelManagerTabs::tab:selected { background:@control_hover@; border-color:@line@; color:@text@; }
+QGroupBox { border:0; margin-top:16px; padding:0; font-size:10px; font-weight:590; color:@muted@; letter-spacing:0.8px; }
+QFrame#accGroup { background:transparent; border:0; }
+QWidget#accHead { background:transparent; }
+QLabel#accTitle { color:@muted@; font-size:10px; font-weight:590; letter-spacing:0.8px; }
+QWidget#accBody { background:transparent; }
+QLabel#fieldLabel { color:@muted@; font-size:11px; }
 QGroupBox::title { subcontrol-origin:margin; left:0; padding:0 0 2px 0; color:@muted@; }
 QPushButton { background:@control@; border:1px solid @border@; border-radius:@radius@px; padding:5px 10px; color:@text@; }
 QPushButton:hover { background:@control_hover@; }
 QPushButton:pressed { background:@control_pressed@; }
 QPushButton:disabled { color:@disabled_text@; background:@disabled_bg@; border-color:@window@; }
-QPushButton#primary { background:@accent@; border-color:@accent_border@; color:@accent_text@; font-weight:600; }
-QPushButton#primary:hover { background:@accent_hover@; }
-QPushButton#primary:pressed { background:@accent_border@; }
+QPushButton#primary { background:@control_hover@; border:0; color:@text@; font-weight:590; }
+QPushButton#primary:hover { background:@hover_border@; }
+QPushButton#primary:pressed { background:@control_pressed@; }
 QPushButton#transport { background:transparent; border:0; border-radius:@radius@px; padding:0; }
 QPushButton#transport:hover { background:@control_hover@; }
 QPushButton#transport:checked { background:transparent; }
@@ -87,6 +100,9 @@ QPushButton#playButton { background:@accent@; border:0; border-radius:@radius@px
 QPushButton#playButton:hover { background:@accent_hover@; }
 QPushButton#playButton:pressed { background:@accent_border@; }
 QLabel#frameTotal { color:@status@; font-size:10px; font-family:Consolas,"Cascadia Mono",monospace; }
+QSpinBox#frameNumber { background:transparent; border:0; color:@strong@; font-family:Consolas,"Cascadia Mono",monospace; font-size:11px; padding:0 2px; selection-background-color:@accent@; }
+QSpinBox#frameNumber:hover { background:@control_pressed@; border-radius:3px; }
+QSpinBox#frameNumber:focus { background:@control@; border-radius:3px; }
 QComboBox#speedSelect { background:transparent; border:0; color:@muted@; font-size:11px; padding:0 4px; }
 QComboBox#speedSelect:hover { color:@text@; }
 QComboBox#speedSelect::drop-down { border:0; width:0px; }
@@ -94,7 +110,7 @@ QComboBox,QAbstractSpinBox { background:@input@; border:1px solid @border@; bord
 QComboBox:hover,QAbstractSpinBox:hover { border-color:@hover_border@; }
 QComboBox::drop-down { border:0; width:18px; }
 QComboBox QAbstractItemView { background:@panel@; border:1px solid @line@; selection-background-color:@accent@; selection-color:@accent_text@; }
-QCheckBox { spacing:6px; }
+QCheckBox { spacing:6px; min-height:26px; }
 QCheckBox::indicator { width:14px; height:14px; border:1px solid @indicator_border@; border-radius:@check_radius@px; background:@input@; }
 QCheckBox::indicator:hover { border-color:@accent_hover@; background:@control@; }
 QCheckBox::indicator:checked { border-color:@accent_border@; background:@accent@; image:url("CHECK_ICON"); }
@@ -297,9 +313,11 @@ def themed_colors(text):
 
 def scaled_style(style):
     scale = current_appearance()[1]
-    if scale == DEFAULT_SCALE:
-        return style
-    return re.sub(r'([1-9]\d*)px\b', lambda match: f'{max(1, round(int(match[1]) * scale / 100))}px', style)
+    if scale != DEFAULT_SCALE:
+        style = re.sub(r'([1-9]\d*)px\b', lambda match: f'{max(1, round(int(match[1]) * scale / 100))}px', style)
+    # One extra pixel on every text size: the design's 10/11/12px scale reads
+    # too small on a 1080p desktop; control geometry stays as specified.
+    return re.sub(r'font-size:(\d+)px', lambda match: f'font-size:{int(match[1]) + 1}px', style)
 
 
 def appearance_style(style):
@@ -387,7 +405,7 @@ def apply_appearance(app, theme, scale):
     app.setProperty('uiTheme', theme)
     app.setProperty('uiScale', scale)
     font = app.font()
-    font.setPointSizeF(9 * scale / 100)
+    font.setPointSizeF(10 * scale / 100)
     app.setFont(font)
     colors = palette_for(theme)
     palette = app.style().standardPalette()

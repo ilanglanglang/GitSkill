@@ -24,6 +24,17 @@ from .paths import ROOT, PROJECTS, worker_command
 from .video import select_preview
 from .viewer import VideoView, MotionView
 from .playback import playback_frame, PlaybackTimerResolution
+
+
+def timecode_text(index, fps):
+    """HH:MM:SS:FF timecode for the current frame, like the design's playband."""
+    fps = max(1.0, float(fps or 30))
+    total_seconds = float(index) / fps
+    hours = int(total_seconds // 3600)
+    minutes = int(total_seconds % 3600 // 60)
+    seconds = int(total_seconds % 60)
+    frames = int(round((total_seconds - int(total_seconds)) * fps)) % max(1, int(round(fps)))
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}:{frames:02d}"
 from .timeline import TimelineSlider
 from .preview_data import PreviewDataLoader, project_signature
 from .motion_tools import MOTION_TOOLS, selected_export, RESULTS, result_kind, result_options, result_is_current, base_result, body_result, has_handflow
@@ -671,7 +682,10 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
                             ("[", lambda: self.trim_at_playhead('in')),
                             ("]", lambda: self.trim_at_playhead('out')),
                             ("Alt+[", lambda: self.trim_at_playhead('in', reset=True)),
-                            ("Alt+]", lambda: self.trim_at_playhead('out', reset=True))]:
+                            ("Alt+]", lambda: self.trim_at_playhead('out', reset=True)),
+                            ("Ctrl+O", self.choose_video),
+                            ("Ctrl+L", lambda: self.library.link.setFocus()),
+                            ("F5", lambda: self.refresh_library())]:
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(action)
             self.shortcuts.append(shortcut)
@@ -1241,7 +1255,11 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         self.video_view.seek(index)
         fps = self.info["fps"] if self.info else 30
         total = self.info["duration"] if self.info else 0
-        self.time_label.setText(f"{index/fps:05.2f} / {total:05.2f} s")
+        self.time_label.setText(timecode_text(index, fps))
+        if hasattr(self, 'frame_total'):
+            total_frames = self.slider.maximum() + 1
+            self.frame_total.setText(f"/ {total_frames:,}")
+        self.time_label.setToolTip(f"{index/fps:05.2f} / {total:05.2f} s")
 
     def processing_range(self):
         """Map preview-local trim edges to the unchanged original source."""
@@ -1388,7 +1406,8 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
             ("检查系统", "", lambda: self.start_jobs([("diagnose", [])])),
             ("帮助：工作区操作", "", self.show_workspace_help),
         ]
-        CommandPalette(self, entries).exec()
+        self.command_palette = CommandPalette(self, entries)
+        self.command_palette.open()
 
     def show_workspace_help(self):
         from PySide6.QtWidgets import QMessageBox
