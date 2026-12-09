@@ -119,7 +119,9 @@ QCheckBox#switchCheck::indicator { width:34px; height:18px; border:0; background
 QCheckBox#switchCheck::indicator:hover { image:url("SWITCH_OFF"); }
 QCheckBox#switchCheck::indicator:checked { border:0; background:transparent; image:url("SWITCH_ON"); }
 QLabel#settingHelp { color:@status@; font-size:10px; }
+QLabel#modelHint { color:@muted@; font-size:11px; padding:2px 0 4px 0; }
 QLabel#settingLabel { color:@text@; font-size:11px; }
+QLabel#fieldValue { color:@text@; font-size:11px; font-family:Consolas,"Cascadia Mono",monospace; }
 QWidget#settingRow { background:transparent; }
 QCheckBox::indicator:disabled { border-color:@hover_border@; background:@disabled_bg@; }
 QListWidget#peopleList::item,QListWidget#streamPeopleList::item { min-height:24px; }

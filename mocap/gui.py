@@ -1076,6 +1076,8 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
                 self.restore_workspace_view(getattr(self,'_workspace_pending_view',{}))
         if hasattr(self, 'refresh_library'):
             self.refresh_library()
+        if hasattr(self, 'refresh_properties'):
+            self.refresh_properties()
         if hasattr(self, 'refresh_chips'):
             self.refresh_chips()
         self.update_readiness()
@@ -1388,6 +1390,7 @@ class MainWindow(FirstPersonWorkspace,PreviewExportWorkspace,GemXWorkspace,Promp
         entries = [
             ("打开视频…", "Ctrl+O", self.choose_video),
             ("打开项目…", "", self.choose_project),
+            ("模型说明与对比…", "", self.show_model_guide),
             ("从链接导入…", "", self.import_from_link),
             ("保存项目为…", "Ctrl+Shift+S", self.save_project_as),
             ("导出 FBX / BVH / Blender…", "", self.save_fbx),

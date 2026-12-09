@@ -758,13 +758,28 @@ def build_workspace(w):
     w.refine_preview_note.setWordWrap(True)
     w.refine_preview_note.setVisible(False)
     selector.addWidget(w.refine_preview_note)
-    model_help_row = QHBoxLayout()
-    model_help_row.addStretch()
-    w.model_help = QPushButton('? 模型说明')
-    w.model_help.setToolTip(tooltip_text('Compare motion quality, finger support, speed and memory use.'))
-    w.model_help.clicked.connect(w.show_model_guide)
-    model_help_row.addWidget(w.model_help)
-    selector.addLayout(model_help_row)
+    w.model_hint = QLabel('')
+    w.model_hint.setObjectName('modelHint')
+    w.model_hint.setWordWrap(True)
+    model_hint_tips = {
+        'gvhmr': '通用人体动作，可叠加手部与脚部精修；少见的极端姿态更稳。',
+        'flowhmr': '相机在动的素材也能解出整体动作，默认推荐。',
+        'exmr': '单人快速重建，显存占用更低。',
+        'mamma': '多机位标记点重建，需要三段同步视频。',
+        'prompthmr': '多人场景，适合人物交叉与互相遮挡。',
+        'gemx': '单人动作，速度较快。',
+        'vidihand2': '第一人称手部动作。',
+    }
+
+    def update_model_hint(*_):
+        key = w.model_choice.currentData()
+        text = model_hint_tips.get(key, '')
+        w.model_hint.setText(text)
+        w.model_choice.setToolTip(f'{w.model_choice.currentText()}\n{text}\n\nCtrl+K → 模型说明 可看完整对比')
+
+    w.model_choice.currentIndexChanged.connect(update_model_hint)
+    update_model_hint()
+    selector.addWidget(w.model_hint)
     w.htd_refine.toggled.connect(w.refinement_changed)
     w.footmr_refine.toggled.connect(w.refinement_changed)
     w.model_pages = SettingsStack()
@@ -1119,6 +1134,36 @@ def build_workspace(w):
         else:
             layout.addWidget(widget)
 
+    def value_row(label_text, layout):
+        row = QWidget()
+        row.setMinimumHeight(ui_px(28))
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(ui_px(8))
+        caption = QLabel(label_text)
+        caption.setObjectName('fieldLabel')
+        value = QLabel('—')
+        value.setObjectName('fieldValue')
+        value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        line.addWidget(caption)
+        line.addStretch(1)
+        line.addWidget(value)
+        layout.addWidget(row)
+        return value
+
+    source_props = group('源媒体', media_layout)
+    w.prop_name = value_row('文件名', source_props)
+    w.prop_size = value_row('分辨率', source_props)
+    w.prop_fps = value_row('帧率', source_props)
+    w.prop_time = value_row('时长', source_props)
+    w.prop_codec = value_row('编码', source_props)
+    range_props = group('片段范围', media_layout)
+    w.prop_in = value_row('入点', range_props)
+    w.prop_out = value_row('出点', range_props)
+    w.prop_trim = value_row('裁剪余量', range_props)
+    cast_props = group('角色', media_layout)
+    w.prop_people = value_row('跟踪人数', cast_props)
+
     media_note = QLabel("画面")
     media_note.setObjectName("inspectorSection")
     media_layout.addWidget(media_note)
@@ -1242,6 +1287,47 @@ def build_workspace(w):
         label.setObjectName('settingHelp')
         label.setWordWrap(True)
         layout.insertWidget(layout.indexOf(row) + 1, label)
+
+    def property_timecode(frame):
+        fps = float((getattr(w, 'info', None) or {}).get('fps') or 30)
+        seconds = float(frame) / max(1.0, fps)
+        whole = int(seconds)
+        frames = int(round((seconds - whole) * fps)) % max(1, int(round(fps)))
+        return f"{whole // 3600:02d}:{whole % 3600 // 60:02d}:{whole % 60:02d}:{frames:02d}"
+
+    def refresh_properties():
+        info = getattr(w, 'info', None)
+        if info:
+            name = Path(str(info.get('path', ''))).name or '—'
+            w.prop_name.setText(name)
+            w.prop_size.setText(f"{info.get('width', 0)} × {info.get('height', 0)}")
+            fps = float(info.get('fps') or 30)
+            w.prop_fps.setText(f"{fps:.2f} fps")
+            total = int(info.get('frames') or round(float(info.get('duration') or 0) * fps))
+            w.prop_time.setText(f"{total / max(1.0, fps):02.2f} s")
+            codec = info.get('codec') or Path(str(info.get('path', ''))).suffix.lstrip('.').upper() or '—'
+            w.prop_codec.setText(str(codec).upper())
+            slider = getattr(w, 'slider', None)
+            if slider is not None and total:
+                w.prop_in.setText(property_timecode(slider.clip_in))
+                w.prop_out.setText(property_timecode(slider.clip_out))
+                trimmed = slider.clip_in + max(0, total - slider.clip_out)
+                w.prop_trim.setText(f"{trimmed / max(1, total) * 100:.0f}%")
+        else:
+            for field in (w.prop_name, w.prop_size, w.prop_fps, w.prop_time, w.prop_codec,
+                          w.prop_in, w.prop_out, w.prop_trim):
+                field.setText('—')
+            w.prop_trim.setText('—')
+        people_list = getattr(w, 'people_list', None)
+        w.prop_people.setText(str(people_list.count()) if people_list is not None else '0')
+
+    w.refresh_properties = refresh_properties
+    if getattr(w, 'slider', None) is not None:
+        w.slider.clip_changed.connect(lambda *_: refresh_properties())
+    people_list = getattr(w, 'people_list', None)
+    if people_list is not None:
+        people_list.itemChanged.connect(lambda *_: refresh_properties())
+    refresh_properties()
 
     main.insertWidget(0, w.library)
     main.addWidget(sidebar)
